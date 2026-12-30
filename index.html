@@ -656,14 +656,14 @@
           `<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-700/70 text-slate-300">#${escapeHtml(t)}</span>`
         ).join('');
         const dateText = sortBy.startsWith('created')
-          ? '入力 ' + formatTime(n.createdAt || n.updatedAt).slice(5)
-          : '更新 ' + formatTime(n.updatedAt).slice(5);
+          ? '入力 ' + formatTime(n.createdAt || n.updatedAt)
+          : '更新 ' + formatTime(n.updatedAt);
         const checkboxHtml = isSelectMode
           ? `<span class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${isChecked ? 'bg-rose-600 border-rose-500 text-white' : 'border-slate-500 bg-slate-900'}">${isChecked ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}</span>`
           : '';
 
         return `
-          <button type="button" data-note-id="${escapeHtml(n.id)}" class="w-full text-left px-3.5 py-3 transition flex items-start gap-2.5 ${
+          <button type="button" data-note-id="${escapeHtml(n.id)}" class="w-full text-left px-3.5 py-3 transition flex items-start gap-2.5 select-none ${
             isSelected
               ? (isSelectMode ? 'bg-rose-950/35 border-l-2 border-l-rose-500' : 'bg-brand-700/25 border-l-2 border-l-brand-500')
               : 'hover:bg-slate-800/60 border-l-2 border-l-transparent'
@@ -823,6 +823,7 @@
 
     function selectNote(id, openMobile = true) {
       activeNoteId = id;
+      lastCheckedNoteId = id;
       isPreview = false;
       saveStatus.textContent = '保存済み';
       renderNoteList();
@@ -897,16 +898,56 @@
       const btn = e.target.closest('button[data-note-id]');
       if (!btn) return;
       const id = btn.getAttribute('data-note-id');
-      if (isSelectMode) {
-        const visible = getFilteredNotes();
-        if (e.shiftKey && lastCheckedNoteId) {
-          const startIdx = visible.findIndex(n => n.id === lastCheckedNoteId);
+      const visible = getFilteredNotes();
+
+      // Direct Shift+Click or Ctrl/Cmd+Click auto-enters multi-select mode
+      if (!isSelectMode && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        if (window.getSelection) {
+          try { window.getSelection().removeAllRanges(); } catch (err) {}
+        }
+        isSelectMode = true;
+        selectedNoteIds.clear();
+        const anchorId = lastCheckedNoteId || activeNoteId || id;
+        if (e.shiftKey) {
+          const startIdx = visible.findIndex(n => n.id === anchorId);
           const endIdx = visible.findIndex(n => n.id === id);
           if (startIdx >= 0 && endIdx >= 0) {
             const [from, to] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
             for (let i = from; i <= to; i++) {
               selectedNoteIds.add(visible[i].id);
             }
+          } else {
+            selectedNoteIds.add(id);
+          }
+        } else {
+          if (anchorId && anchorId !== id && visible.some(n => n.id === anchorId)) {
+            selectedNoteIds.add(anchorId);
+          }
+          selectedNoteIds.add(id);
+        }
+        lastCheckedNoteId = id;
+        renderNoteList();
+        renderEditor(true);
+        return;
+      }
+
+      if (isSelectMode) {
+        if (e.shiftKey) {
+          e.preventDefault();
+          if (window.getSelection) {
+            try { window.getSelection().removeAllRanges(); } catch (err) {}
+          }
+          const anchorId = lastCheckedNoteId || activeNoteId || id;
+          const startIdx = visible.findIndex(n => n.id === anchorId);
+          const endIdx = visible.findIndex(n => n.id === id);
+          if (startIdx >= 0 && endIdx >= 0) {
+            const [from, to] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+            for (let i = from; i <= to; i++) {
+              selectedNoteIds.add(visible[i].id);
+            }
+          } else {
+            selectedNoteIds.add(id);
           }
         } else {
           if (selectedNoteIds.has(id)) selectedNoteIds.delete(id);
