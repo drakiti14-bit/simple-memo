@@ -894,6 +894,35 @@
     newNoteBtn.addEventListener('click', createNewNote);
     mobileBackBtn.addEventListener('click', () => showMobileEditor(false));
 
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      if (!confirmModal.classList.contains('hidden')) {
+        pendingBulkDelete = false;
+        pendingEmptyTrash = false;
+        confirmModal.classList.add('hidden');
+        return;
+      }
+      if (!dataModal.classList.contains('hidden')) {
+        closeDataModal();
+        return;
+      }
+      if (activeFilter.startsWith('tag:')) {
+        e.preventDefault();
+        activeFilter = 'all';
+        renderFilters();
+        const visible = getFilteredNotes();
+        if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
+          activeNoteId = visible.length > 0 ? visible[0].id : null;
+        }
+        renderNoteList();
+        renderEditor(true);
+        try {
+          filterBarEl.scrollTo({ left: 0, behavior: 'smooth' });
+        } catch (err) {}
+        showToast('タグフィルターを解除しました');
+      }
+    });
+
     window.addEventListener('resize', () => {
       if (window.innerWidth >= 768) {
         sidebarPanel.classList.remove('hidden');
