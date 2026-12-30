@@ -1315,12 +1315,36 @@
       if (e.target === dataModal) closeDataModal();
     });
 
-    exportJsonBtn.addEventListener('click', () => {
-      const blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
+    exportJsonBtn.addEventListener('click', async () => {
+      const jsonText = JSON.stringify(notes, null, 2);
+      const fileName = `simplememo-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+      if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const handle = await window.showSaveFilePicker({
+            id: 'simplememo-backup',
+            suggestedName: fileName,
+            types: [{
+              description: 'JSONファイル',
+              accept: { 'application/json': ['.json'] }
+            }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(jsonText);
+          await writable.close();
+          closeDataModal();
+          showToast('指定フォルダにバックアップを保存しました');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const blob = new Blob([jsonText], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `simplememo-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
