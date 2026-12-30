@@ -181,7 +181,7 @@
     </aside>
 
     <!-- Desktop Sidebar Width Resizer -->
-    <div id="sidebarResizer" title="ドラッグで幅を変更（ダブルクリックで初期幅に戻す）" class="hidden md:block w-1.5 -ml-[3px] cursor-col-resize bg-transparent hover:bg-brand-500/60 active:bg-brand-500 transition-colors shrink-0 z-10 select-none"></div>
+    <div id="sidebarResizer" title="ドラッグで幅を変更（ダブルクリックで初期幅に戻す）" class="hidden md:block w-1.5 cursor-col-resize bg-transparent hover:bg-brand-500/60 active:bg-brand-500 transition-colors shrink-0 z-10 select-none"></div>
 
     <!-- Main Editor Panel -->
     <main id="editorPanel" class="hidden md:flex flex-col flex-1 h-full bg-slate-950 min-w-0">
@@ -413,6 +413,8 @@
     let tagOrder = [];
     let draggedTag = null;
     let savedSidebarWidth = null;
+    let lastFilterSig = '';
+    let lastListSig = '';
 
     // DOM elements
     const authScreen = document.getElementById('authScreen');
@@ -736,37 +738,104 @@
         });
     }
 
+    function updateFilterSelection() {
+      const buttons = filterBarEl.querySelectorAll('button[data-filter]');
+      if (buttons.length === 0) {
+        renderFilters();
+        return;
+      }
+      buttons.forEach(btn => {
+        const isActive = btn.getAttribute('data-filter') === activeFilter;
+        btn.classList.toggle('font-semibold', isActive);
+        btn.classList.toggle('bg-brand-500', isActive);
+        btn.classList.toggle('text-white', isActive);
+        btn.classList.toggle('font-medium', !isActive);
+        btn.classList.toggle('bg-slate-800', !isActive);
+        btn.classList.toggle('text-slate-300', !isActive);
+        btn.classList.toggle('hover:bg-slate-700', !isActive);
+      });
+    }
+
     function renderFilters() {
       const tags = getAllTags();
       const trashCount = notes.filter(n => n.trashed).length;
+      const sig = JSON.stringify({ tags, trashCount });
+
+      if (sig === lastFilterSig && filterBarEl.children.length > 0) {
+        updateFilterSelection();
+        return;
+      }
+      lastFilterSig = sig;
 
       const chipClass = (isActive) =>
         isActive
-          ? 'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-500 text-white transition'
-          : 'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 transition';
+          ? 'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-brand-500 text-white'
+          : 'shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700';
 
       let html = `<button type="button" data-filter="all" class="${chipClass(activeFilter === 'all')}">すべて</button>`;
       tags.forEach(tag => {
         const key = `tag:${tag}`;
-        html += `<button type="button" draggable="true" data-tag-name="${escapeHtml(tag)}" data-filter="${escapeHtml(key)}" title="ドラッグで順番を入れ替え" class="${chipClass(activeFilter === key)} cursor-grab active:cursor-grabbing">#${escapeHtml(tag)}</button>`;
+        html += `<button type="button" draggable="true" data-tag-name="${escapeHtml(tag)}" data-filter="${escapeHtml(key)}" title="クリックで絞り込み／ドラッグで順番を入れ替え" class="${chipClass(activeFilter === key)} cursor-pointer">#${escapeHtml(tag)}</button>`;
       });
       html += `<button type="button" data-filter="trash" class="${chipClass(activeFilter === 'trash')}">ゴミ箱${trashCount > 0 ? ` (${trashCount})` : ''}</button>`;
+      const prevScrollLeft = filterBarEl.scrollLeft;
       filterBarEl.innerHTML = html;
+      filterBarEl.scrollLeft = prevScrollLeft;
+    }
+
+    function updateNoteListSelection() {
+      if (isSelectMode) {
+        renderNoteList();
+        return;
+      }
+      const buttons = noteListEl.querySelectorAll('button[data-note-id]');
+      if (buttons.length === 0) {
+        renderNoteList();
+        return;
+      }
+      buttons.forEach(btn => {
+        const isSelected = btn.getAttribute('data-note-id') === activeNoteId;
+        btn.classList.toggle('bg-brand-700/25', isSelected);
+        btn.classList.toggle('border-l-brand-500', isSelected);
+        btn.classList.toggle('hover:bg-slate-800', !isSelected);
+        btn.classList.toggle('border-l-transparent', !isSelected);
+        const h3 = btn.querySelector('h3');
+        if (h3) {
+          h3.classList.toggle('text-brand-100', isSelected);
+          h3.classList.toggle('text-slate-100', !isSelected);
+        }
+      });
     }
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v18`;
+
+      const listSig = JSON.stringify({
+        activeFilter,
+        sortBy,
+        isSelectMode,
+        selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
+        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140)])
+      });
+
+      if (listSig === lastListSig && noteListEl.children.length > 0) {
+        if (!isSelectMode) updateNoteListSelection();
+        updateBulkUI();
+        return;
+      }
+      lastListSig = listSig;
 
       if (list.length === 0) {
         noteListEl.innerHTML = `
           <div class="px-4 py-10 text-center text-xs text-slate-400">
             ${activeFilter === 'trash' ? 'ゴミ箱は空です' : '該当するメモがありません'}
           </div>`;
+        updateBulkUI();
         return;
       }
 
-      noteListEl.innerHTML = list.map(n => {
+      const nextHtml = list.map(n => {
         const { title, preview } = getTitleAndPreview(n.content || '');
         const isChecked = selectedNoteIds.has(n.id);
         const isSelected = isSelectMode ? isChecked : (n.id === activeNoteId);
@@ -775,7 +844,7 @@
           : '';
         const tagBadges = (n.tags || []).slice(0, 3).map(t => {
           const isTagActive = activeFilter === `tag:${t}`;
-          return `<span role="button" data-tag-filter="${escapeHtml(t)}" title="#${escapeHtml(t)} で絞り込む" class="text-[10px] px-1.5 py-0.5 rounded cursor-pointer transition ${
+          return `<span role="button" data-tag-filter="${escapeHtml(t)}" title="#${escapeHtml(t)} で絞り込む" class="text-[10px] px-1.5 py-0.5 rounded cursor-pointer ${
             isTagActive
               ? 'bg-brand-500 text-white hover:bg-brand-600'
               : 'bg-slate-700/70 text-slate-300 hover:bg-brand-500 hover:text-white'
@@ -785,14 +854,14 @@
           ? '入力 ' + formatTime(n.createdAt || n.updatedAt)
           : '更新 ' + formatTime(n.updatedAt);
         const checkboxHtml = isSelectMode
-          ? `<span class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 transition ${isChecked ? 'bg-rose-600 border-rose-500 text-white' : 'border-slate-500 bg-slate-900'}">${isChecked ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}</span>`
+          ? `<span class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${isChecked ? 'bg-rose-600 border-rose-500 text-white' : 'border-slate-500 bg-slate-900'}">${isChecked ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}</span>`
           : '';
 
         return `
-          <button type="button" data-note-id="${escapeHtml(n.id)}" class="w-full text-left px-3.5 py-3 transition flex items-start gap-2.5 select-none ${
+          <button type="button" data-note-id="${escapeHtml(n.id)}" class="w-full text-left px-3.5 py-3 flex items-start gap-2.5 select-none border-l-2 ${
             isSelected
-              ? (isSelectMode ? 'bg-rose-950/35 border-l-2 border-l-rose-500' : 'bg-brand-700/25 border-l-2 border-l-brand-500')
-              : 'hover:bg-slate-800/60 border-l-2 border-l-transparent'
+              ? (isSelectMode ? 'bg-rose-950/35 border-l-rose-500' : 'bg-brand-700/25 border-l-brand-500')
+              : 'hover:bg-slate-800 border-l-transparent'
           }">
             ${checkboxHtml}
             <div class="min-w-0 flex-1">
@@ -809,6 +878,10 @@
           </button>
         `;
       }).join('');
+
+      const prevScrollTop = noteListEl.scrollTop;
+      noteListEl.innerHTML = nextHtml;
+      noteListEl.scrollTop = prevScrollTop;
       updateBulkUI();
     }
 
@@ -952,7 +1025,7 @@
       lastCheckedNoteId = id;
       isPreview = false;
       saveStatus.textContent = '保存済み';
-      renderNoteList();
+      updateNoteListSelection();
       renderEditor();
       if (openMobile) showMobileEditor(true);
     }
@@ -1000,7 +1073,7 @@
       if (activeFilter.startsWith('tag:')) {
         e.preventDefault();
         activeFilter = 'all';
-        renderFilters();
+        updateFilterSelection();
         const visible = getFilteredNotes();
         if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
           activeNoteId = visible.length > 0 ? visible[0].id : null;
@@ -1082,15 +1155,19 @@
       renderNoteList();
     });
 
-    filterBarEl.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-filter]');
-      if (!btn) return;
-      activeFilter = btn.getAttribute('data-filter');
-      renderFilters();
+    function applyFilterSelection(nextFilter) {
+      activeFilter = nextFilter;
+      updateFilterSelection();
       const visible = getFilteredNotes();
       activeNoteId = visible.length > 0 ? visible[0].id : null;
       renderNoteList();
       renderEditor();
+    }
+
+    filterBarEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-filter]');
+      if (!btn) return;
+      applyFilterSelection(btn.getAttribute('data-filter'));
     });
 
     function clearTagDragIndicators() {
@@ -1100,10 +1177,17 @@
       });
     }
 
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let didDropTag = false;
+
     filterBarEl.addEventListener('dragstart', (e) => {
       const btn = e.target.closest('button[data-tag-name]');
       if (!btn) return;
       draggedTag = btn.getAttribute('data-tag-name');
+      dragStartX = e.clientX || 0;
+      dragStartY = e.clientY || 0;
+      didDropTag = false;
       btn.classList.add('opacity-40');
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move';
@@ -1149,6 +1233,7 @@
             const rect = targetBtn.getBoundingClientRect();
             const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
             currentTags.splice(isRightHalf ? toIdx + 1 : toIdx, 0, draggedTag);
+            didDropTag = true;
             saveTagOrder(currentTags);
             renderFilters();
             showToast('タグの順番を変更しました');
@@ -1159,9 +1244,17 @@
       draggedTag = null;
     });
 
-    filterBarEl.addEventListener('dragend', () => {
+    filterBarEl.addEventListener('dragend', (e) => {
+      const finishedTag = draggedTag;
       clearTagDragIndicators();
       draggedTag = null;
+      if (!didDropTag && finishedTag) {
+        const dist = Math.hypot((e.clientX || 0) - dragStartX, (e.clientY || 0) - dragStartY);
+        if (dist < 14) {
+          applyFilterSelection(`tag:${finishedTag}`);
+        }
+      }
+      didDropTag = false;
     });
 
     noteListEl.addEventListener('click', (e) => {
@@ -1174,7 +1267,7 @@
         const clickedNoteBtn = tagEl.closest('button[data-note-id]');
         const clickedNoteId = clickedNoteBtn ? clickedNoteBtn.getAttribute('data-note-id') : null;
         activeFilter = (activeFilter === nextFilter) ? 'all' : nextFilter;
-        renderFilters();
+        updateFilterSelection();
         const visible = getFilteredNotes();
         if (clickedNoteId && visible.some(n => n.id === clickedNoteId)) {
           activeNoteId = clickedNoteId;
@@ -1896,9 +1989,7 @@
             updatedAt: d.updatedAt || Date.now()
           });
         });
-        if (!hasCloudMeta && tagOrder.length > 0) {
-          persistTagOrderCloud(tagOrder);
-        }
+
 
         // Preserve unsaved local text if currently typing in the active note
         if (dirtyNoteId) {

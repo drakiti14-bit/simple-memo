@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simplememo-cache-v15';
+const CACHE_NAME = 'simplememo-cache-v18';
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ const CACHEABLE_EXTERNAL_HOSTS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(APP_SHELL.map((url) => cache.add(new Request(url, { cache: 'no-cache' }))))
+    )
   );
   self.skipWaiting();
 });
@@ -49,10 +51,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: network-first with offline fallback to cached index.html
+  // Navigation requests: network-first (bypassing 10-min GitHub Pages HTTP cache)
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(new Request(req.url, { cache: 'no-cache' }))
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
