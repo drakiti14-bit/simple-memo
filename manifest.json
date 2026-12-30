@@ -1,0 +1,17 @@
+{
+  "name": "SimpleMemo",
+  "short_name": "SimpleMemo",
+  "description": "Simplenote風の自分専用リアルタイム同期メモアプリ",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
