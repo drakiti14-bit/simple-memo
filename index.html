@@ -116,8 +116,26 @@
       pointer-events: none;
       transition: opacity 0.12s ease;
     }
-    .swipe-row.is-swiping .swipe-action,
-    .swipe-row.is-open .swipe-action {
+    .swipe-action-left {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 80px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      background-color: #d97706;
+      color: #ffffff;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+    }
+    .swipe-row.is-swiping-right .swipe-action,
+    .swipe-row.is-open-right .swipe-action {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .swipe-row.is-swiping-left .swipe-action-left,
+    .swipe-row.is-open-left .swipe-action-left {
       opacity: 1;
       pointer-events: auto;
     }
@@ -498,10 +516,12 @@
     function closeOpenSwipeRow(exceptRow = null) {
       if (!openSwipeRow || openSwipeRow === exceptRow) return;
       const content = openSwipeRow.querySelector('.swipe-content');
-      const action = openSwipeRow.querySelector('.swipe-action');
+      const actionRight = openSwipeRow.querySelector('.swipe-action');
+      const actionLeft = openSwipeRow.querySelector('.swipe-action-left');
       if (content) content.style.transform = 'translate3d(0, 0, 0)';
-      if (action) action.style.width = '80px';
-      openSwipeRow.classList.remove('is-open', 'is-swiping');
+      if (actionRight) actionRight.style.width = '80px';
+      if (actionLeft) actionLeft.style.width = '80px';
+      openSwipeRow.classList.remove('is-open-left', 'is-open-right', 'is-swiping', 'is-swiping-left', 'is-swiping-right');
       openSwipeRow = null;
     }
     let isInfoOpen = false;
@@ -942,7 +962,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v26`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v27`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1011,8 +1031,15 @@
           </button>`;
 
         if (isIOSDevice && !isSelectMode && activeFilter !== 'trash') {
+          const pinActionLabel = n.pinned ? '解除' : 'ピン';
           return `
             <div class="swipe-row" data-swipe-note-id="${escapeHtml(n.id)}">
+              <div class="swipe-action-left">
+                <button type="button" data-swipe-pin-id="${escapeHtml(n.id)}" class="h-full w-20 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:bg-amber-700">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/></svg>
+                  <span>${pinActionLabel}</span>
+                </button>
+              </div>
               <div class="swipe-action">
                 <button type="button" data-swipe-delete-id="${escapeHtml(n.id)}" class="h-full w-20 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:bg-rose-700">
                   <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
@@ -1460,13 +1487,27 @@
       hideUndoTrashBar();
     });
 
+    async function toggleNotePinById(noteId) {
+      const note = notes.find(n => n.id === noteId);
+      if (!note || note.trashed) return;
+      note.pinned = !note.pinned;
+      note.updatedAt = Date.now();
+      await persistNote(note);
+      renderFilters();
+      renderNoteList();
+      if (activeNoteId === noteId) {
+        renderEditor();
+      }
+      showToast(note.pinned ? 'ピン留めしました' : 'ピン留めを解除しました');
+    }
+
     if (isIOSDevice) {
       let swipeState = null;
 
       noteListEl.addEventListener('touchstart', (e) => {
         if (isSelectMode || activeFilter === 'trash' || e.touches.length !== 1) return;
-        const delBtn = e.target.closest('[data-swipe-delete-id]');
-        if (delBtn) return;
+        const actionBtn = e.target.closest('[data-swipe-delete-id], [data-swipe-pin-id]');
+        if (actionBtn) return;
         const row = e.target.closest('.swipe-row');
         if (!row) {
           closeOpenSwipeRow();
@@ -1476,17 +1517,21 @@
           closeOpenSwipeRow(row);
         }
         const t = e.touches[0];
-        const isAlreadyOpen = row.classList.contains('is-open');
+        const isOpenLeft = row.classList.contains('is-open-left');
+        const isOpenRight = row.classList.contains('is-open-right');
+        const baseOffset = isOpenLeft ? 80 : (isOpenRight ? -80 : 0);
         swipeState = {
           row,
           content: row.querySelector('.swipe-content'),
-          action: row.querySelector('.swipe-action'),
+          actionRight: row.querySelector('.swipe-action'),
+          actionLeft: row.querySelector('.swipe-action-left'),
           noteId: row.getAttribute('data-swipe-note-id'),
           startX: t.clientX,
           startY: t.clientY,
-          baseOffset: isAlreadyOpen ? -80 : 0,
-          currentX: isAlreadyOpen ? -80 : 0,
+          baseOffset,
+          currentX: baseOffset,
           direction: null,
+          side: isOpenLeft ? 'left' : (isOpenRight ? 'right' : null),
           rowWidth: row.getBoundingClientRect().width || 320
         };
       }, { passive: true });
@@ -1503,25 +1548,29 @@
             swipeState.direction = 'vertical';
             return;
           }
-          // Only start horizontal swipe if dragging left, or dragging right while already open
-          if (dx > 0 && swipeState.baseOffset === 0) {
-            swipeState.direction = 'vertical';
-            return;
-          }
           swipeState.direction = 'horizontal';
+          if (swipeState.baseOffset === 0) {
+            swipeState.side = dx > 0 ? 'left' : 'right';
+          }
           swipeState.row.classList.add('is-swiping');
+          swipeState.row.classList.toggle('is-swiping-left', swipeState.side === 'left');
+          swipeState.row.classList.toggle('is-swiping-right', swipeState.side === 'right');
         }
 
         if (swipeState.direction !== 'horizontal') return;
         e.preventDefault();
 
-        const nextX = Math.min(0, Math.max(-swipeState.rowWidth, swipeState.baseOffset + dx));
+        let nextX;
+        if (swipeState.side === 'left') {
+          nextX = Math.max(0, Math.min(swipeState.rowWidth, swipeState.baseOffset + dx));
+          if (swipeState.actionLeft) swipeState.actionLeft.style.width = `${Math.max(80, nextX)}px`;
+        } else {
+          nextX = Math.min(0, Math.max(-swipeState.rowWidth, swipeState.baseOffset + dx));
+          if (swipeState.actionRight) swipeState.actionRight.style.width = `${Math.max(80, Math.abs(nextX))}px`;
+        }
         swipeState.currentX = nextX;
         if (swipeState.content) {
           swipeState.content.style.transform = `translate3d(${nextX}px, 0, 0)`;
-        }
-        if (swipeState.action) {
-          swipeState.action.style.width = `${Math.max(80, Math.abs(nextX))}px`;
         }
       }, { passive: false });
 
@@ -1532,27 +1581,51 @@
         if (st.direction !== 'horizontal') return;
 
         lastSwipeGestureAt = Date.now();
-        st.row.classList.remove('is-swiping');
+        st.row.classList.remove('is-swiping', 'is-swiping-left', 'is-swiping-right');
         const absX = Math.abs(st.currentX);
-        const fullDeleteThreshold = Math.max(150, st.rowWidth * 0.45);
+        const fullThreshold = Math.max(150, st.rowWidth * 0.45);
 
-        if (absX >= fullDeleteThreshold) {
-          if (st.content) st.content.style.transform = `translate3d(-${st.rowWidth}px, 0, 0)`;
-          if (st.action) st.action.style.width = `${st.rowWidth}px`;
-          openSwipeRow = null;
-          setTimeout(() => {
-            moveNoteToTrashById(st.noteId);
-          }, 180);
-        } else if (absX >= 44) {
-          if (st.content) st.content.style.transform = 'translate3d(-80px, 0, 0)';
-          if (st.action) st.action.style.width = '80px';
-          st.row.classList.add('is-open');
-          openSwipeRow = st.row;
+        if (st.side === 'left') {
+          if (st.currentX >= fullThreshold) {
+            if (st.content) st.content.style.transform = 'translate3d(0, 0, 0)';
+            if (st.actionLeft) st.actionLeft.style.width = '80px';
+            st.row.classList.remove('is-open-left', 'is-open-right');
+            openSwipeRow = null;
+            setTimeout(() => {
+              toggleNotePinById(st.noteId);
+            }, 140);
+          } else if (st.currentX >= 44) {
+            if (st.content) st.content.style.transform = 'translate3d(80px, 0, 0)';
+            if (st.actionLeft) st.actionLeft.style.width = '80px';
+            st.row.classList.add('is-open-left');
+            st.row.classList.remove('is-open-right');
+            openSwipeRow = st.row;
+          } else {
+            if (st.content) st.content.style.transform = 'translate3d(0, 0, 0)';
+            if (st.actionLeft) st.actionLeft.style.width = '80px';
+            st.row.classList.remove('is-open-left', 'is-open-right');
+            if (openSwipeRow === st.row) openSwipeRow = null;
+          }
         } else {
-          if (st.content) st.content.style.transform = 'translate3d(0, 0, 0)';
-          if (st.action) st.action.style.width = '80px';
-          st.row.classList.remove('is-open');
-          if (openSwipeRow === st.row) openSwipeRow = null;
+          if (absX >= fullThreshold) {
+            if (st.content) st.content.style.transform = `translate3d(-${st.rowWidth}px, 0, 0)`;
+            if (st.actionRight) st.actionRight.style.width = `${st.rowWidth}px`;
+            openSwipeRow = null;
+            setTimeout(() => {
+              moveNoteToTrashById(st.noteId);
+            }, 180);
+          } else if (absX >= 44) {
+            if (st.content) st.content.style.transform = 'translate3d(-80px, 0, 0)';
+            if (st.actionRight) st.actionRight.style.width = '80px';
+            st.row.classList.add('is-open-right');
+            st.row.classList.remove('is-open-left');
+            openSwipeRow = st.row;
+          } else {
+            if (st.content) st.content.style.transform = 'translate3d(0, 0, 0)';
+            if (st.actionRight) st.actionRight.style.width = '80px';
+            st.row.classList.remove('is-open-left', 'is-open-right');
+            if (openSwipeRow === st.row) openSwipeRow = null;
+          }
         }
       };
 
@@ -1561,6 +1634,16 @@
     }
 
     noteListEl.addEventListener('click', (e) => {
+      const swipePinBtn = e.target.closest('[data-swipe-pin-id]');
+      if (swipePinBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const pinId = swipePinBtn.getAttribute('data-swipe-pin-id');
+        closeOpenSwipeRow();
+        toggleNotePinById(pinId);
+        return;
+      }
+
       const swipeDelBtn = e.target.closest('[data-swipe-delete-id]');
       if (swipeDelBtn) {
         e.preventDefault();
