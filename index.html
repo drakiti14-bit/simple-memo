@@ -2,7 +2,7 @@
 <html lang="ja" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#020617" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -58,6 +58,46 @@
     .md-preview code { background: rgba(148, 163, 184, 0.2); padding: 0.1rem 0.35rem; border-radius: 4px; font-size: 0.875em; }
     .md-preview blockquote { border-left: 3px solid #3361cc; padding-left: 0.85rem; margin: 0.6rem 0; opacity: 0.85; }
     .md-preview hr { border: 0; border-top: 1px solid rgba(148, 163, 184, 0.3); margin: 1rem 0; }
+    html, body { height: 100dvh; }
+    @media (max-width: 767px) {
+      #sidebarPanel {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      #sidebarTopBar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        padding-top: calc(0.75rem + env(safe-area-inset-top, 0px));
+      }
+      #noteList {
+        overflow-y: visible;
+        flex: none;
+      }
+      #editorToolbar {
+        padding-top: calc(0.625rem + env(safe-area-inset-top, 0px));
+      }
+      #editorBodyWrap {
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      #noteTextarea {
+        flex: none;
+        overflow: hidden;
+        min-height: calc(100dvh - 130px);
+        font-size: 16px;
+      }
+      #markdownPreview {
+        flex: none;
+        overflow: visible;
+        min-height: calc(100dvh - 130px);
+      }
+      #searchInput, #tagInput {
+        font-size: 16px;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-brand-700">
@@ -93,7 +133,7 @@
     <!-- Sidebar (Note List & Search) -->
     <aside id="sidebarPanel" class="flex flex-col w-full md:w-80 shrink-0 border-r border-slate-800 bg-slate-900/80 h-full">
       <!-- Top Bar -->
-      <div class="flex items-center justify-between px-3.5 py-3 border-b border-slate-800 bg-slate-900">
+      <div id="sidebarTopBar" class="flex items-center justify-between px-3.5 py-3 border-b border-slate-800 bg-slate-900 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
           <div class="w-7 h-7 rounded-lg bg-brand-500 flex items-center justify-center text-white shrink-0 shadow-sm">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -817,7 +857,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v21`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v22`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -988,6 +1028,7 @@
       if (!preserveTextarea && noteTextarea.value !== (note.content || '')) {
         noteTextarea.value = note.content || '';
       }
+      autoResizeMobileTextarea();
 
       pinNoteBtn.classList.toggle('text-brand-100', !!note.pinned);
       pinNoteBtn.classList.toggle('bg-brand-700/30', !!note.pinned);
@@ -1016,11 +1057,25 @@
       `).join('');
     }
 
+    function autoResizeMobileTextarea() {
+      if (window.innerWidth < 768) {
+        noteTextarea.style.height = 'auto';
+        const minH = Math.max(240, window.innerHeight - 130);
+        noteTextarea.style.height = Math.max(noteTextarea.scrollHeight, minH) + 'px';
+      } else {
+        noteTextarea.style.height = '';
+      }
+    }
+
     function showMobileEditor(show) {
       if (window.innerWidth < 768) {
         sidebarPanel.classList.toggle('hidden', show);
         editorPanel.classList.toggle('hidden', !show);
         editorPanel.classList.toggle('flex', show);
+        if (show) {
+          editorBodyWrap.scrollTop = 0;
+          requestAnimationFrame(autoResizeMobileTextarea);
+        }
       } else {
         sidebarPanel.classList.remove('hidden');
         editorPanel.classList.remove('hidden');
@@ -1102,6 +1157,7 @@
         editorPanel.classList.add('flex');
       }
       applySidebarWidth();
+      autoResizeMobileTextarea();
     });
 
     // Sidebar Resizer (Desktop)
@@ -1403,6 +1459,7 @@
       note.updatedAt = Date.now();
       dirtyNoteId = note.id;
       saveStatus.textContent = '同期中...';
+      autoResizeMobileTextarea();
       updateInfoStrip(note);
 
       clearTimeout(saveTimer);
