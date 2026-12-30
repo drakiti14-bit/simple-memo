@@ -91,7 +91,7 @@
   <div id="app" class="flex h-full w-full overflow-hidden">
 
     <!-- Sidebar (Note List & Search) -->
-    <aside id="sidebarPanel" class="flex flex-col w-full md:w-80 lg:w-88 shrink-0 border-r border-slate-800 bg-slate-900/80 h-full transition-all">
+    <aside id="sidebarPanel" class="flex flex-col w-full md:w-80 shrink-0 border-r border-slate-800 bg-slate-900/80 h-full">
       <!-- Top Bar -->
       <div class="flex items-center justify-between px-3.5 py-3 border-b border-slate-800 bg-slate-900">
         <div class="flex items-center gap-2 min-w-0">
@@ -179,6 +179,9 @@
         </span>
       </div>
     </aside>
+
+    <!-- Desktop Sidebar Width Resizer -->
+    <div id="sidebarResizer" title="ドラッグで幅を変更（ダブルクリックで初期幅に戻す）" class="hidden md:block w-1.5 -ml-[3px] cursor-col-resize bg-transparent hover:bg-brand-500/60 active:bg-brand-500 transition-colors shrink-0 z-10 select-none"></div>
 
     <!-- Main Editor Panel -->
     <main id="editorPanel" class="hidden md:flex flex-col flex-1 h-full bg-slate-950 min-w-0">
@@ -314,7 +317,7 @@
     </div>
   </div>
 
-  <!-- Windows Periodic Backup Reminder Modal (1 in 10 visits) -->
+  <!-- Windows Periodic Backup Reminder Modal (1 in 30 visits) -->
   <div id="backupReminderModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
       <div class="flex items-center gap-2.5 mb-2.5">
@@ -324,7 +327,7 @@
         <h2 class="text-base font-semibold text-slate-100">バックアップしますか？</h2>
       </div>
       <p id="backupReminderDesc" class="text-xs text-slate-300 leading-relaxed mb-4">
-        前回のバックアップから Windows で 10 回目のアクセスになりました。現在のメモを JSON ファイルで保存しておきますか？
+        前回のバックアップから Windows で 30 回目のアクセスになりました。現在のメモを JSON ファイルで保存しておきますか？
       </p>
       <div class="flex items-center justify-end gap-2">
         <button id="dismissBackupReminderBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition">あとにする</button>
@@ -382,6 +385,8 @@
     const STORAGE_KEY = 'simplememo_notes_v1';
     const SORT_KEY = 'simplememo_sort_v1';
     const WIN_VISIT_COUNT_KEY = 'simplememo_win_visit_count_v1';
+    const TAG_ORDER_KEY = 'simplememo_tag_order_v1';
+    const SIDEBAR_WIDTH_KEY = 'simplememo_sidebar_width_v1';
 
     let auth = null;
     let db = null;
@@ -404,6 +409,9 @@
     let pendingBulkDelete = false;
     let pendingEmptyTrash = false;
     let hasCheckedBackupReminder = false;
+    let tagOrder = [];
+    let draggedTag = null;
+    let savedSidebarWidth = null;
 
     // DOM elements
     const authScreen = document.getElementById('authScreen');
@@ -413,6 +421,7 @@
     const syncDot = document.getElementById('syncDot');
     const syncModeLabel = document.getElementById('syncModeLabel');
     const sidebarPanel = document.getElementById('sidebarPanel');
+    const sidebarResizer = document.getElementById('sidebarResizer');
     const editorPanel = document.getElementById('editorPanel');
     const noteListEl = document.getElementById('noteList');
     const filterBarEl = document.getElementById('filterBar');
@@ -627,8 +636,37 @@
         if (['created_desc', 'created_asc', 'updated_desc', 'updated_asc'].includes(saved)) {
           sortBy = saved;
         }
+        const savedTags = JSON.parse(localStorage.getItem(TAG_ORDER_KEY) || '[]');
+        if (Array.isArray(savedTags)) {
+          tagOrder = savedTags.map(String);
+        }
+        const savedW = parseInt(localStorage.getItem(SIDEBAR_WIDTH_KEY) || '', 10);
+        if (!Number.isNaN(savedW) && savedW >= 220) {
+          savedSidebarWidth = savedW;
+        }
       } catch (e) {}
       sortSelect.value = sortBy;
+      applySidebarWidth();
+    }
+
+    function clampSidebarWidth(w) {
+      const maxW = Math.max(260, Math.min(680, window.innerWidth - 320));
+      return Math.max(220, Math.min(maxW, Math.round(w)));
+    }
+
+    function applySidebarWidth() {
+      if (window.innerWidth >= 768 && savedSidebarWidth) {
+        sidebarPanel.style.width = `${clampSidebarWidth(savedSidebarWidth)}px`;
+      } else {
+        sidebarPanel.style.width = '';
+      }
+    }
+
+    function saveTagOrder(order) {
+      tagOrder = order;
+      try {
+        localStorage.setItem(TAG_ORDER_KEY, JSON.stringify(tagOrder));
+      } catch (e) {}
     }
 
     function getAllTags() {
@@ -638,7 +676,15 @@
           n.tags.forEach(t => set.add(t));
         }
       });
-      return Array.from(set).sort();
+      const ordered = [];
+      tagOrder.forEach(t => {
+        if (set.has(t)) {
+          ordered.push(t);
+          set.delete(t);
+        }
+      });
+      const remaining = Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
+      return [...ordered, ...remaining];
     }
 
     function getFilteredNotes() {
@@ -686,7 +732,7 @@
       let html = `<button type="button" data-filter="all" class="${chipClass(activeFilter === 'all')}">すべて</button>`;
       tags.forEach(tag => {
         const key = `tag:${tag}`;
-        html += `<button type="button" data-filter="${escapeHtml(key)}" class="${chipClass(activeFilter === key)}">#${escapeHtml(tag)}</button>`;
+        html += `<button type="button" draggable="true" data-tag-name="${escapeHtml(tag)}" data-filter="${escapeHtml(key)}" title="ドラッグで順番を入れ替え" class="${chipClass(activeFilter === key)} cursor-grab active:cursor-grabbing">#${escapeHtml(tag)}</button>`;
       });
       html += `<button type="button" data-filter="trash" class="${chipClass(activeFilter === 'trash')}">ゴミ箱${trashCount > 0 ? ` (${trashCount})` : ''}</button>`;
       filterBarEl.innerHTML = html;
@@ -958,7 +1004,47 @@
         editorPanel.classList.remove('hidden');
         editorPanel.classList.add('flex');
       }
+      applySidebarWidth();
     });
+
+    // Sidebar Resizer (Desktop)
+    if (sidebarResizer) {
+      let isResizingSidebar = false;
+
+      sidebarResizer.addEventListener('mousedown', (e) => {
+        if (window.innerWidth < 768) return;
+        e.preventDefault();
+        isResizingSidebar = true;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+        sidebarResizer.classList.add('bg-brand-500');
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isResizingSidebar) return;
+        const nextW = clampSidebarWidth(e.clientX);
+        savedSidebarWidth = nextW;
+        sidebarPanel.style.width = `${nextW}px`;
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!isResizingSidebar) return;
+        isResizingSidebar = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        sidebarResizer.classList.remove('bg-brand-500');
+        if (savedSidebarWidth) {
+          try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(savedSidebarWidth)); } catch (err) {}
+        }
+      });
+
+      sidebarResizer.addEventListener('dblclick', () => {
+        savedSidebarWidth = null;
+        sidebarPanel.style.width = '';
+        try { localStorage.removeItem(SIDEBAR_WIDTH_KEY); } catch (err) {}
+        showToast('一覧の幅を初期サイズに戻しました');
+      });
+    }
 
     searchInput.addEventListener('input', (e) => {
       searchQuery = e.target.value;
@@ -989,6 +1075,77 @@
       activeNoteId = visible.length > 0 ? visible[0].id : null;
       renderNoteList();
       renderEditor();
+    });
+
+    function clearTagDragIndicators() {
+      filterBarEl.querySelectorAll('button[data-tag-name]').forEach(el => {
+        el.classList.remove('opacity-40', 'ring-2', 'ring-brand-500');
+        el.style.boxShadow = '';
+      });
+    }
+
+    filterBarEl.addEventListener('dragstart', (e) => {
+      const btn = e.target.closest('button[data-tag-name]');
+      if (!btn) return;
+      draggedTag = btn.getAttribute('data-tag-name');
+      btn.classList.add('opacity-40');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', draggedTag);
+      }
+    });
+
+    filterBarEl.addEventListener('dragover', (e) => {
+      if (!draggedTag) return;
+      const targetBtn = e.target.closest('button[data-tag-name]');
+      if (!targetBtn) return;
+      const targetTag = targetBtn.getAttribute('data-tag-name');
+      if (!targetTag || targetTag === draggedTag) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+
+      filterBarEl.querySelectorAll('button[data-tag-name]').forEach(el => {
+        el.style.boxShadow = '';
+      });
+      const rect = targetBtn.getBoundingClientRect();
+      const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
+      targetBtn.style.boxShadow = isRightHalf ? 'inset -3px 0 0 #60a5fa' : 'inset 3px 0 0 #60a5fa';
+    });
+
+    filterBarEl.addEventListener('dragleave', (e) => {
+      const targetBtn = e.target.closest('button[data-tag-name]');
+      if (targetBtn) targetBtn.style.boxShadow = '';
+    });
+
+    filterBarEl.addEventListener('drop', (e) => {
+      if (!draggedTag) return;
+      const targetBtn = e.target.closest('button[data-tag-name]');
+      if (!targetBtn) return;
+      e.preventDefault();
+      const targetTag = targetBtn.getAttribute('data-tag-name');
+      if (targetTag && targetTag !== draggedTag) {
+        const currentTags = getAllTags();
+        const fromIdx = currentTags.indexOf(draggedTag);
+        if (fromIdx >= 0) {
+          currentTags.splice(fromIdx, 1);
+          const toIdx = currentTags.indexOf(targetTag);
+          if (toIdx >= 0) {
+            const rect = targetBtn.getBoundingClientRect();
+            const isRightHalf = (e.clientX - rect.left) > (rect.width / 2);
+            currentTags.splice(isRightHalf ? toIdx + 1 : toIdx, 0, draggedTag);
+            saveTagOrder(currentTags);
+            renderFilters();
+            showToast('タグの順番を変更しました');
+          }
+        }
+      }
+      clearTagDragIndicators();
+      draggedTag = null;
+    });
+
+    filterBarEl.addEventListener('dragend', () => {
+      clearTagDragIndicators();
+      draggedTag = null;
     });
 
     noteListEl.addEventListener('click', (e) => {
@@ -1363,7 +1520,7 @@
         const prev = parseInt(localStorage.getItem(WIN_VISIT_COUNT_KEY) || '0', 10) || 0;
         const next = prev + 1;
         localStorage.setItem(WIN_VISIT_COUNT_KEY, String(next));
-        if (next % 10 === 0) {
+        if (next % 30 === 0) {
           backupReminderDesc.textContent = `前回のバックアップから Windows で ${next} 回目のアクセスになりました。現在のメモ（${notes.length}件）を JSON ファイルでバックアップしますか？`;
           backupReminderModal.classList.remove('hidden');
         }
