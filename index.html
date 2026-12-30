@@ -387,7 +387,7 @@
     const WIN_VISIT_COUNT_KEY = 'simplememo_win_visit_count_v1';
     const TAG_ORDER_KEY = 'simplememo_tag_order_v1';
     const SIDEBAR_WIDTH_KEY = 'simplememo_sidebar_width_v1';
-    const META_DOC_ID = '__simplememo_meta__';
+    const META_DOC_ID = 'simplememo-meta-settings';
 
     let auth = null;
     let db = null;
@@ -673,7 +673,9 @@
             tagOrder: Array.isArray(order) ? order : [],
             updatedAt: Date.now()
           }, { merge: true });
-        } catch (err) {}
+        } catch (err) {
+          showToast('タグ順のクラウド保存に失敗しました');
+        }
       }
     }
 
@@ -809,7 +811,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v18`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v19`;
 
       const listSig = JSON.stringify({
         activeFilter,
