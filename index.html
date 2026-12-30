@@ -421,6 +421,17 @@
     コピーしました
   </div>
 
+  <!-- Undo Trash Snackbar -->
+  <div id="undoTrashBar" style="bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));" class="hidden fixed left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 py-2.5 rounded-full bg-slate-800 border border-slate-700 text-slate-100 text-xs font-medium shadow-2xl whitespace-nowrap">
+    <span>ゴミ箱に移動しました</span>
+    <button id="undoTrashBtn" type="button" class="px-3 py-1 rounded-full bg-brand-500 hover:bg-brand-600 active:bg-brand-700 text-white font-semibold transition">
+      復元する
+    </button>
+    <button id="closeUndoTrashBtn" type="button" title="閉じる" class="p-0.5 text-slate-400 hover:text-slate-200 transition">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+    </button>
+  </div>
+
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
     import {
@@ -589,6 +600,31 @@
     const runBackupReminderBtn = document.getElementById('runBackupReminderBtn');
     const runBackupReminderSnBtn = document.getElementById('runBackupReminderSnBtn');
     const toastEl = document.getElementById('toast');
+    const undoTrashBar = document.getElementById('undoTrashBar');
+    const undoTrashBtn = document.getElementById('undoTrashBtn');
+    const closeUndoTrashBtn = document.getElementById('closeUndoTrashBtn');
+    let lastTrashedInfo = null;
+    let undoTrashTimer = null;
+
+    function hideUndoTrashBar() {
+      clearTimeout(undoTrashTimer);
+      undoTrashTimer = null;
+      lastTrashedInfo = null;
+      if (undoTrashBar) undoTrashBar.classList.add('hidden');
+    }
+
+    function showUndoTrashBar(noteId, wasPinned) {
+      clearTimeout(undoTrashTimer);
+      lastTrashedInfo = { id: noteId, wasPinned: Boolean(wasPinned) };
+      // Hide plain toast so they don't overlap
+      clearTimeout(toastTimer);
+      toastEl.classList.remove('opacity-100', 'translate-y-0');
+      toastEl.classList.add('opacity-0', 'translate-y-2');
+      undoTrashBar.classList.remove('hidden');
+      undoTrashTimer = setTimeout(() => {
+        hideUndoTrashBar();
+      }, 13000);
+    }
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -906,7 +942,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v24`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v26`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1388,6 +1424,7 @@
     async function moveNoteToTrashById(noteId) {
       const note = notes.find(n => n.id === noteId);
       if (!note || note.trashed) return;
+      const wasPinned = Boolean(note.pinned);
       note.trashed = true;
       note.pinned = false;
       note.updatedAt = Date.now();
@@ -1399,8 +1436,29 @@
       }
       renderNoteList();
       renderEditor();
-      showToast('ゴミ箱に移動しました');
+      showUndoTrashBar(noteId, wasPinned);
     }
+
+    undoTrashBtn.addEventListener('click', async () => {
+      if (!lastTrashedInfo) return;
+      const { id, wasPinned } = lastTrashedInfo;
+      hideUndoTrashBar();
+      const note = notes.find(n => n.id === id);
+      if (!note) return;
+      note.trashed = false;
+      note.pinned = wasPinned;
+      note.updatedAt = Date.now();
+      await persistNote(note);
+      renderFilters();
+      activeNoteId = note.id;
+      renderNoteList();
+      renderEditor();
+      showToast('メモを復元しました');
+    });
+
+    closeUndoTrashBtn.addEventListener('click', () => {
+      hideUndoTrashBar();
+    });
 
     if (isIOSDevice) {
       let swipeState = null;
@@ -1725,6 +1783,7 @@
     deleteNoteBtn.addEventListener('click', async () => {
       const note = notes.find(n => n.id === activeNoteId);
       if (!note) return;
+      const wasPinned = Boolean(note.pinned);
       note.trashed = true;
       note.pinned = false;
       note.updatedAt = Date.now();
@@ -1735,7 +1794,7 @@
       renderNoteList();
       renderEditor();
       showMobileEditor(false);
-      showToast('ゴミ箱に移動しました');
+      showUndoTrashBar(note.id, wasPinned);
     });
 
     restoreNoteBtn.addEventListener('click', async () => {
