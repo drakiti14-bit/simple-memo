@@ -265,17 +265,39 @@
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
-      <p class="text-xs text-slate-400 leading-relaxed mb-4">
-        メモをJSONで書き出したり、バックアップや <strong>Simplenoteの書き出しファイル（notes.json）</strong> から入力日・タグ・ピン留めごと一括インポートできます。
-      </p>
-      <div class="flex flex-col gap-2.5">
-        <button id="exportJsonBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">
-          メモをJSONファイルで書き出す
-        </button>
-        <label class="w-full py-2.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-center text-xs font-semibold cursor-pointer transition">
-          JSON / Simplenote（notes.json）からインポート
-          <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
+      <div id="dataModalDefaultView">
+        <p class="text-xs text-slate-400 leading-relaxed mb-4">
+          メモのJSON書き出しや、<strong>Simplenote（notes.json）</strong>・<strong>Standard Notes（非暗号化バックアップ .txt）</strong>からのタグ付き一括／タグ別インポートができます。
+        </p>
+        <div class="flex flex-col gap-2.5">
+          <button id="exportJsonBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">
+            メモをJSONファイルで書き出す
+          </button>
+          <label class="w-full py-2.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-center text-xs font-semibold cursor-pointer transition">
+            JSON / Simplenote / Standard Notes からインポート
+            <input id="importJsonInput" type="file" accept=".json,.txt,application/json,text/plain" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <div id="snImportPickerView" class="hidden">
+        <p id="snImportSummary" class="text-xs text-slate-300 leading-relaxed mb-2.5"></p>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-[11px] font-medium text-slate-400">インポートするタグを選択</span>
+          <div class="flex items-center gap-2">
+            <button id="snSelectAllTagsBtn" type="button" class="text-[11px] text-brand-100 hover:underline">すべて選択</button>
+            <button id="snClearAllTagsBtn" type="button" class="text-[11px] text-slate-400 hover:text-slate-200 hover:underline">すべて解除</button>
+          </div>
+        </div>
+        <div id="snTagCheckboxList" class="max-h-52 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/60 p-2 flex flex-col gap-1 mb-3"></div>
+        <label id="snIncludeTrashedWrap" class="hidden items-center gap-2 text-xs text-slate-300 mb-3 cursor-pointer select-none">
+          <input id="snIncludeTrashedChk" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-brand-500 focus:ring-brand-500" />
+          <span id="snIncludeTrashedLabel">ゴミ箱のメモも含める</span>
         </label>
+        <div class="flex items-center justify-end gap-2">
+          <button id="snCancelImportBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition">戻る</button>
+          <button id="snRunImportBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-500 hover:bg-brand-600 disabled:opacity-40 disabled:cursor-not-allowed text-white transition">インポート実行</button>
+        </div>
       </div>
     </div>
   </div>
@@ -406,6 +428,18 @@
     const closeDataModalBtn = document.getElementById('closeDataModalBtn');
     const exportJsonBtn = document.getElementById('exportJsonBtn');
     const importJsonInput = document.getElementById('importJsonInput');
+    const dataModalDefaultView = document.getElementById('dataModalDefaultView');
+    const snImportPickerView = document.getElementById('snImportPickerView');
+    const snImportSummary = document.getElementById('snImportSummary');
+    const snSelectAllTagsBtn = document.getElementById('snSelectAllTagsBtn');
+    const snClearAllTagsBtn = document.getElementById('snClearAllTagsBtn');
+    const snTagCheckboxList = document.getElementById('snTagCheckboxList');
+    const snIncludeTrashedWrap = document.getElementById('snIncludeTrashedWrap');
+    const snIncludeTrashedChk = document.getElementById('snIncludeTrashedChk');
+    const snIncludeTrashedLabel = document.getElementById('snIncludeTrashedLabel');
+    const snCancelImportBtn = document.getElementById('snCancelImportBtn');
+    const snRunImportBtn = document.getElementById('snRunImportBtn');
+    let pendingStandardNotes = [];
     const confirmModal = document.getElementById('confirmModal');
     const confirmModalTitle = document.getElementById('confirmModalTitle');
     const cancelConfirmBtn = document.getElementById('cancelConfirmBtn');
@@ -1232,10 +1266,24 @@
     });
 
     // Backup / Restore
-    dataMenuBtn.addEventListener('click', () => dataModal.classList.remove('hidden'));
-    closeDataModalBtn.addEventListener('click', () => dataModal.classList.add('hidden'));
+    function resetDataModal() {
+      pendingStandardNotes = [];
+      snImportPickerView.classList.add('hidden');
+      dataModalDefaultView.classList.remove('hidden');
+    }
+
+    function closeDataModal() {
+      dataModal.classList.add('hidden');
+      resetDataModal();
+    }
+
+    dataMenuBtn.addEventListener('click', () => {
+      resetDataModal();
+      dataModal.classList.remove('hidden');
+    });
+    closeDataModalBtn.addEventListener('click', closeDataModal);
     dataModal.addEventListener('click', (e) => {
-      if (e.target === dataModal) dataModal.classList.add('hidden');
+      if (e.target === dataModal) closeDataModal();
     });
 
     exportJsonBtn.addEventListener('click', () => {
@@ -1248,8 +1296,137 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      dataModal.classList.add('hidden');
+      closeDataModal();
       showToast('バックアップを書き出しました');
+    });
+
+    async function commitImportedNotes(normalized) {
+      if (!normalized || normalized.length === 0) {
+        showToast('インポート対象のメモが見つかりませんでした');
+        return;
+      }
+      closeDataModal();
+      showToast(`${normalized.length}件をインポート中...`);
+
+      if (isFirebaseConfigured && db && currentUser) {
+        const chunkSize = 20;
+        for (let i = 0; i < normalized.length; i += chunkSize) {
+          const chunk = normalized.slice(i, i + chunkSize);
+          await Promise.all(chunk.map(item => persistNote(item)));
+        }
+      } else {
+        const existingIds = new Set(notes.map(n => n.id));
+        const merged = [...notes];
+        normalized.forEach(item => {
+          if (existingIds.has(item.id)) {
+            const idx = merged.findIndex(n => n.id === item.id);
+            if (idx >= 0) merged[idx] = item;
+          } else {
+            merged.push(item);
+          }
+        });
+        notes = merged;
+        saveLocalNotes();
+        renderFilters();
+        const visible = getFilteredNotes();
+        activeNoteId = visible.length > 0 ? visible[0].id : null;
+        renderNoteList();
+        renderEditor();
+      }
+      showToast(`${normalized.length}件のメモをインポートしました`);
+    }
+
+    function getSelectedStandardNotes() {
+      const includeTrashed = snIncludeTrashedChk.checked;
+      const checkedKeys = new Set(
+        Array.from(snTagCheckboxList.querySelectorAll('input[type="checkbox"]:checked')).map(el => el.value)
+      );
+      return pendingStandardNotes.filter(n => {
+        if (n.trashed && !includeTrashed) return false;
+        if (!n.tags || n.tags.length === 0) {
+          return checkedKeys.has('__untagged__');
+        }
+        return n.tags.some(t => checkedKeys.has(t));
+      });
+    }
+
+    function updateStandardNotesPickerCount() {
+      const matched = getSelectedStandardNotes();
+      snRunImportBtn.disabled = matched.length === 0;
+      snRunImportBtn.textContent = `インポート実行 (${matched.length}件)`;
+    }
+
+    function openStandardNotesPicker(snNotes) {
+      pendingStandardNotes = snNotes;
+      const trashedCount = snNotes.filter(n => n.trashed).length;
+      const activeCount = snNotes.length - trashedCount;
+
+      const tagCounts = new Map();
+      let untaggedCount = 0;
+      snNotes.forEach(n => {
+        if (!n.tags || n.tags.length === 0) {
+          untaggedCount++;
+        } else {
+          n.tags.forEach(t => tagCounts.set(t, (tagCounts.get(t) || 0) + 1));
+        }
+      });
+
+      const sortedTags = Array.from(tagCounts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'ja'));
+      snImportSummary.textContent = `Standard Notes から ${activeCount}件のメモ（タグ ${sortedTags.length}種類）を読み込みました。そのまま実行すると全件タグ付きで取り込まれます。`;
+
+      let listHtml = '';
+      sortedTags.forEach(([tag, cnt]) => {
+        listHtml += `
+          <label class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/70 cursor-pointer text-xs text-slate-200 select-none">
+            <span class="flex items-center gap-2 min-w-0">
+              <input type="checkbox" value="${escapeHtml(tag)}" checked class="rounded border-slate-600 bg-slate-800 text-brand-500" />
+              <span class="truncate">#${escapeHtml(tag)}</span>
+            </span>
+            <span class="text-[11px] text-slate-400 shrink-0">${cnt}件</span>
+          </label>`;
+      });
+      if (untaggedCount > 0) {
+        listHtml += `
+          <label class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/70 cursor-pointer text-xs text-slate-300 select-none">
+            <span class="flex items-center gap-2 min-w-0">
+              <input type="checkbox" value="__untagged__" checked class="rounded border-slate-600 bg-slate-800 text-brand-500" />
+              <span class="truncate">タグなし</span>
+            </span>
+            <span class="text-[11px] text-slate-400 shrink-0">${untaggedCount}件</span>
+          </label>`;
+      }
+      snTagCheckboxList.innerHTML = listHtml;
+
+      if (trashedCount > 0) {
+        snIncludeTrashedWrap.classList.remove('hidden');
+        snIncludeTrashedWrap.classList.add('flex');
+        snIncludeTrashedChk.checked = false;
+        snIncludeTrashedLabel.textContent = `ゴミ箱のメモも含める（${trashedCount}件）`;
+      } else {
+        snIncludeTrashedWrap.classList.add('hidden');
+        snIncludeTrashedWrap.classList.remove('flex');
+        snIncludeTrashedChk.checked = false;
+      }
+
+      dataModalDefaultView.classList.add('hidden');
+      snImportPickerView.classList.remove('hidden');
+      updateStandardNotesPickerCount();
+    }
+
+    snTagCheckboxList.addEventListener('change', updateStandardNotesPickerCount);
+    snIncludeTrashedChk.addEventListener('change', updateStandardNotesPickerCount);
+    snSelectAllTagsBtn.addEventListener('click', () => {
+      snTagCheckboxList.querySelectorAll('input[type="checkbox"]').forEach(el => { el.checked = true; });
+      updateStandardNotesPickerCount();
+    });
+    snClearAllTagsBtn.addEventListener('click', () => {
+      snTagCheckboxList.querySelectorAll('input[type="checkbox"]').forEach(el => { el.checked = false; });
+      updateStandardNotesPickerCount();
+    });
+    snCancelImportBtn.addEventListener('click', resetDataModal);
+    snRunImportBtn.addEventListener('click', async () => {
+      const selected = getSelectedStandardNotes();
+      await commitImportedNotes(selected);
     });
 
     importJsonInput.addEventListener('change', (e) => {
@@ -1260,8 +1437,15 @@
         try {
           const parsed = JSON.parse(reader.result);
           const parseTs = (val, fallback) => {
-            if (typeof val === 'number' && !Number.isNaN(val)) return val;
+            if (typeof val === 'number' && !Number.isNaN(val)) {
+              if (val > 1e14) return Math.floor(val / 1000); // microseconds -> ms
+              if (val > 1e11) return val; // milliseconds
+              if (val > 1e8) return val * 1000; // seconds -> ms
+              return val;
+            }
             if (typeof val === 'string') {
+              const num = Number(val);
+              if (!Number.isNaN(num) && val.trim() !== '') return parseTs(num, fallback);
               const t = Date.parse(val);
               if (!Number.isNaN(t)) return t;
             }
@@ -1288,6 +1472,7 @@
                 updatedAt: updated
               };
             });
+            await commitImportedNotes(normalized);
           } else if (parsed && (Array.isArray(parsed.activeNotes) || Array.isArray(parsed.trashedNotes))) {
             const active = Array.isArray(parsed.activeNotes) ? parsed.activeNotes : [];
             const trashed = Array.isArray(parsed.trashedNotes) ? parsed.trashedNotes : [];
@@ -1309,46 +1494,84 @@
               ...active.map((n, i) => convertSN(n, false, i)),
               ...trashed.map((n, i) => convertSN(n, true, active.length + i))
             ];
+            await commitImportedNotes(normalized);
+          } else if (parsed && Array.isArray(parsed.items)) {
+            // Standard Notes decrypted backup JSON
+            const items = parsed.items;
+            const hasEncrypted = items.some(it => it && typeof it.content === 'string' && it.content.length > 0);
+            if (hasEncrypted && !items.some(it => it && it.content_type === 'Note' && typeof it.content === 'object')) {
+              showToast('暗号化されたバックアップです。Standard Notesで「非暗号化（Decrypted）」を選んで書き出してください');
+              importJsonInput.value = '';
+              return;
+            }
+
+            const noteTagsMap = new Map();
+            const tagTitleByUuid = new Map();
+
+            items.forEach(it => {
+              if (!it || it.deleted || it.content_type !== 'Tag' || !it.content || typeof it.content !== 'object') return;
+              const tagTitle = String(it.content.title || '').trim().replace(/^#/, '');
+              if (!tagTitle) return;
+              if (it.uuid) tagTitleByUuid.set(it.uuid, tagTitle);
+              const refs = Array.isArray(it.content.references) ? it.content.references : [];
+              refs.forEach(ref => {
+                if (!ref || !ref.uuid) return;
+                if (ref.content_type && ref.content_type !== 'Note') return;
+                if (!noteTagsMap.has(ref.uuid)) noteTagsMap.set(ref.uuid, new Set());
+                noteTagsMap.get(ref.uuid).add(tagTitle);
+              });
+            });
+
+            const snNotes = [];
+            items.forEach((it, idx) => {
+              if (!it || it.deleted || it.content_type !== 'Note' || !it.content || typeof it.content !== 'object') return;
+              const title = String(it.content.title || '').trim();
+              const body = String(it.content.text || '').replace(/\r\n/g, '\n');
+              let content = body;
+              if (title) {
+                const firstLine = body.split('\n')[0].trim();
+                if (!body) content = title;
+                else if (firstLine !== title && firstLine !== `# ${title}`) content = `${title}\n${body}`;
+              }
+
+              const snApp = (it.content.appData && it.content.appData['org.standardnotes.sn']) || {};
+              const isTrashed = Boolean(it.content.trashed || snApp.trashed);
+              const isPinned = !isTrashed && Boolean(it.content.pinned || snApp.pinned);
+
+              const now = Date.now();
+              const created = parseTs(it.created_at_timestamp ?? it.created_at, now);
+              const updated = parseTs(snApp.client_updated_at ?? it.updated_at_timestamp ?? it.updated_at, created);
+
+              const tagSet = new Set(noteTagsMap.get(it.uuid) || []);
+              const noteRefs = Array.isArray(it.content.references) ? it.content.references : [];
+              noteRefs.forEach(ref => {
+                if (ref && ref.content_type === 'Tag' && ref.uuid && tagTitleByUuid.has(ref.uuid)) {
+                  tagSet.add(tagTitleByUuid.get(ref.uuid));
+                }
+              });
+
+              snNotes.push({
+                id: 'stdn-' + cleanId(it.uuid, idx),
+                content,
+                tags: Array.from(tagSet),
+                pinned: isPinned,
+                trashed: isTrashed,
+                createdAt: created,
+                updatedAt: updated
+              });
+            });
+
+            if (snNotes.length === 0) {
+              showToast('インポート対象のメモが見つかりませんでした');
+              importJsonInput.value = '';
+              return;
+            }
+            openStandardNotesPicker(snNotes);
           } else {
             throw new Error('Invalid format');
           }
-
-          if (normalized.length === 0) {
-            showToast('インポート対象のメモが見つかりませんでした');
-            return;
-          }
-
-          dataModal.classList.add('hidden');
-          showToast(`${normalized.length}件をインポート中...`);
-
-          if (isFirebaseConfigured && db && currentUser) {
-            const chunkSize = 20;
-            for (let i = 0; i < normalized.length; i += chunkSize) {
-              const chunk = normalized.slice(i, i + chunkSize);
-              await Promise.all(chunk.map(item => persistNote(item)));
-            }
-          } else {
-            const existingIds = new Set(notes.map(n => n.id));
-            const merged = [...notes];
-            normalized.forEach(item => {
-              if (existingIds.has(item.id)) {
-                const idx = merged.findIndex(n => n.id === item.id);
-                if (idx >= 0) merged[idx] = item;
-              } else {
-                merged.push(item);
-              }
-            });
-            notes = merged;
-            saveLocalNotes();
-            renderFilters();
-            const visible = getFilteredNotes();
-            activeNoteId = visible.length > 0 ? visible[0].id : null;
-            renderNoteList();
-            renderEditor();
-          }
-          showToast(`${normalized.length}件のメモをインポートしました`);
         } catch (err) {
-          showToast('JSONファイルの読み込みに失敗しました');
+          showToast('ファイルの読み込みに失敗しました（非暗号化バックアップか確認してください）');
         }
         importJsonInput.value = '';
       };
