@@ -458,6 +458,19 @@
     </button>
   </div>
 
+  <!-- iOS/iPadOS Link Browser Chooser -->
+  <div id="iosLinkSheet" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-end justify-center p-3">
+    <div style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));" class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl p-3 shadow-2xl">
+      <p id="iosLinkSheetUrl" class="text-[11px] text-slate-400 truncate px-2 pb-2.5 border-b border-slate-800 mb-2"></p>
+      <div class="flex flex-col gap-1.5">
+        <a id="iosOpenSafariBtn" href="#" target="_blank" rel="noopener noreferrer" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-sky-400 text-sm font-semibold text-center transition">Safariで開く</a>
+        <a id="iosOpenChromeBtn" href="#" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-emerald-400 text-sm font-semibold text-center transition">Chromeで開く</a>
+        <button id="iosCopyLinkBtn" type="button" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 text-sm font-medium transition">URLをコピー</button>
+        <button id="iosCloseLinkSheetBtn" type="button" class="w-full py-2.5 mt-1 rounded-xl bg-slate-950/60 hover:bg-slate-800 text-slate-400 text-sm font-medium transition">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
     import {
@@ -998,7 +1011,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v28`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v29`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1208,6 +1221,69 @@
         </a>
       `).join('');
       linkBar.classList.remove('hidden');
+    }
+
+    const iosLinkSheet = document.getElementById('iosLinkSheet');
+    const iosLinkSheetUrl = document.getElementById('iosLinkSheetUrl');
+    const iosOpenSafariBtn = document.getElementById('iosOpenSafariBtn');
+    const iosOpenChromeBtn = document.getElementById('iosOpenChromeBtn');
+    const iosCopyLinkBtn = document.getElementById('iosCopyLinkBtn');
+    const iosCloseLinkSheetBtn = document.getElementById('iosCloseLinkSheetBtn');
+    let pendingSheetUrl = '';
+
+    function toChromeUrl(url) {
+      if (/^https:\/\//i.test(url)) return url.replace(/^https:\/\//i, 'googlechromes://');
+      if (/^http:\/\//i.test(url)) return url.replace(/^http:\/\//i, 'googlechrome://');
+      return url;
+    }
+
+    function closeIosLinkSheet() {
+      if (iosLinkSheet) iosLinkSheet.classList.add('hidden');
+      pendingSheetUrl = '';
+    }
+
+    function openIosLinkSheet(url) {
+      pendingSheetUrl = url;
+      iosLinkSheetUrl.textContent = url;
+      iosOpenSafariBtn.setAttribute('href', url);
+      iosOpenChromeBtn.setAttribute('href', toChromeUrl(url));
+      iosLinkSheet.classList.remove('hidden');
+    }
+
+    if (isIOSDevice && iosLinkSheet) {
+      const interceptLinkClick = (e) => {
+        const a = e.target.closest('a[href]');
+        if (!a) return;
+        const href = a.getAttribute('href');
+        if (!href || !/^https?:\/\//i.test(href)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openIosLinkSheet(href);
+      };
+      detectedLinksContainer.addEventListener('click', interceptLinkClick);
+      markdownPreview.addEventListener('click', interceptLinkClick);
+
+      iosOpenSafariBtn.addEventListener('click', () => {
+        setTimeout(closeIosLinkSheet, 50);
+      });
+      iosOpenChromeBtn.addEventListener('click', () => {
+        setTimeout(closeIosLinkSheet, 50);
+      });
+      iosCopyLinkBtn.addEventListener('click', async () => {
+        const u = pendingSheetUrl;
+        closeIosLinkSheet();
+        if (!u) return;
+        try {
+          await navigator.clipboard.writeText(u);
+          showToast('URLをコピーしました');
+        } catch (err) {
+          showToast('コピーできませんでした');
+        }
+      });
+      iosCloseLinkSheetBtn.addEventListener('click', closeIosLinkSheet);
+      iosLinkSheet.addEventListener('click', (e) => {
+        if (e.target === iosLinkSheet) closeIosLinkSheet();
+      });
     }
 
     function renderEditor(preserveTextarea = false) {
