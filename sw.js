@@ -1,9 +1,11 @@
-const CACHE_NAME = 'simplememo-cache-v22';
+const CACHE_NAME = 'simplememo-cache-v23';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './apple-touch-icon.png',
+  './icon-512.png'
 ];
 
 const CACHEABLE_EXTERNAL_HOSTS = [

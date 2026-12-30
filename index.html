@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="SimpleMemo" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <title>SimpleMemo — Simplenote風 メモアプリ</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -857,7 +857,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v22`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v23`;
 
       const listSig = JSON.stringify({
         activeFilter,
