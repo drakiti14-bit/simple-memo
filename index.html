@@ -314,6 +314,25 @@
     </div>
   </div>
 
+  <!-- Windows Periodic Backup Reminder Modal (1 in 10 visits) -->
+  <div id="backupReminderModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
+      <div class="flex items-center gap-2.5 mb-2.5">
+        <div class="w-8 h-8 rounded-xl bg-brand-500/20 text-brand-100 flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        </div>
+        <h2 class="text-base font-semibold text-slate-100">バックアップしますか？</h2>
+      </div>
+      <p id="backupReminderDesc" class="text-xs text-slate-300 leading-relaxed mb-4">
+        前回のバックアップから Windows で 10 回目のアクセスになりました。現在のメモを JSON ファイルで保存しておきますか？
+      </p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="dismissBackupReminderBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition">あとにする</button>
+        <button id="runBackupReminderBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white transition">バックアップする</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-2 transition-all duration-200 px-4 py-2 rounded-full bg-slate-100 text-slate-900 text-xs font-medium shadow-lg">
     コピーしました
@@ -362,6 +381,7 @@
 
     const STORAGE_KEY = 'simplememo_notes_v1';
     const SORT_KEY = 'simplememo_sort_v1';
+    const WIN_VISIT_COUNT_KEY = 'simplememo_win_visit_count_v1';
 
     let auth = null;
     let db = null;
@@ -383,6 +403,7 @@
     let lastCheckedNoteId = null;
     let pendingBulkDelete = false;
     let pendingEmptyTrash = false;
+    let hasCheckedBackupReminder = false;
 
     // DOM elements
     const authScreen = document.getElementById('authScreen');
@@ -456,6 +477,10 @@
     const emptyTrashCountLabel = document.getElementById('emptyTrashCountLabel');
     const emptyTrashSidebarBtn = document.getElementById('emptyTrashSidebarBtn');
     const emptyTrashHeaderBtn = document.getElementById('emptyTrashHeaderBtn');
+    const backupReminderModal = document.getElementById('backupReminderModal');
+    const backupReminderDesc = document.getElementById('backupReminderDesc');
+    const dismissBackupReminderBtn = document.getElementById('dismissBackupReminderBtn');
+    const runBackupReminderBtn = document.getElementById('runBackupReminderBtn');
     const toastEl = document.getElementById('toast');
 
     function showToast(msg) {
@@ -896,6 +921,10 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      if (!backupReminderModal.classList.contains('hidden')) {
+        backupReminderModal.classList.add('hidden');
+        return;
+      }
       if (!confirmModal.classList.contains('hidden')) {
         pendingBulkDelete = false;
         pendingEmptyTrash = false;
@@ -1315,7 +1344,33 @@
       if (e.target === dataModal) closeDataModal();
     });
 
-    exportJsonBtn.addEventListener('click', async () => {
+    function isWindowsClient() {
+      try {
+        if (navigator.userAgentData && navigator.userAgentData.platform) {
+          return /win/i.test(navigator.userAgentData.platform);
+        }
+        return /Windows|Win32|Win64|WOW64/i.test(navigator.userAgent || navigator.platform || '');
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function maybePromptWindowsBackup() {
+      if (hasCheckedBackupReminder) return;
+      hasCheckedBackupReminder = true;
+      if (!isWindowsClient() || !Array.isArray(notes) || notes.length === 0) return;
+      try {
+        const prev = parseInt(localStorage.getItem(WIN_VISIT_COUNT_KEY) || '0', 10) || 0;
+        const next = prev + 1;
+        localStorage.setItem(WIN_VISIT_COUNT_KEY, String(next));
+        if (next % 10 === 0) {
+          backupReminderDesc.textContent = `前回のバックアップから Windows で ${next} 回目のアクセスになりました。現在のメモ（${notes.length}件）を JSON ファイルでバックアップしますか？`;
+          backupReminderModal.classList.remove('hidden');
+        }
+      } catch (e) {}
+    }
+
+    async function exportNotesToJson() {
       const jsonText = JSON.stringify(notes, null, 2);
       const fileName = `simplememo-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
@@ -1332,7 +1387,9 @@
           const writable = await handle.createWritable();
           await writable.write(jsonText);
           await writable.close();
+          try { localStorage.setItem(WIN_VISIT_COUNT_KEY, '0'); } catch (e) {}
           closeDataModal();
+          backupReminderModal.classList.add('hidden');
           showToast('指定フォルダにバックアップを保存しました');
           return;
         } catch (err) {
@@ -1349,9 +1406,18 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
+      try { localStorage.setItem(WIN_VISIT_COUNT_KEY, '0'); } catch (e) {}
       closeDataModal();
+      backupReminderModal.classList.add('hidden');
       showToast('バックアップを書き出しました');
+    }
+
+    exportJsonBtn.addEventListener('click', exportNotesToJson);
+    dismissBackupReminderBtn.addEventListener('click', () => backupReminderModal.classList.add('hidden'));
+    backupReminderModal.addEventListener('click', (e) => {
+      if (e.target === backupReminderModal) backupReminderModal.classList.add('hidden');
     });
+    runBackupReminderBtn.addEventListener('click', exportNotesToJson);
 
     async function commitImportedNotes(normalized) {
       if (!normalized || normalized.length === 0) {
@@ -1667,6 +1733,7 @@
         }
         renderNoteList();
         renderEditor(Boolean(dirtyNoteId && dirtyNoteId === activeNoteId));
+        maybePromptWindowsBackup();
       }, () => {
         showToast('同期エラーが発生しました。ルール設定を確認してください');
       });
@@ -1756,6 +1823,7 @@
       activeNoteId = visible.length > 0 ? visible[0].id : null;
       renderNoteList();
       renderEditor();
+      maybePromptWindowsBackup();
     }
   </script>
 </body>
