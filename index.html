@@ -235,14 +235,14 @@
         </button>
       </div>
       <p class="text-xs text-slate-400 leading-relaxed mb-4">
-        すべてのメモをJSONファイルで書き出したり、バックアップから一括復元できます。Firebase同期中は復元したメモもクラウドへ自動反映されます。
+        メモをJSONで書き出したり、バックアップや <strong>Simplenoteの書き出しファイル（notes.json）</strong> から入力日・タグ・ピン留めごと一括インポートできます。
       </p>
       <div class="flex flex-col gap-2.5">
         <button id="exportJsonBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">
           メモをJSONファイルで書き出す
         </button>
         <label class="w-full py-2.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-center text-xs font-semibold cursor-pointer transition">
-          JSONファイルから復元する
+          JSON / Simplenote（notes.json）からインポート
           <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" />
         </label>
       </div>
@@ -966,22 +966,86 @@
       reader.onload = async () => {
         try {
           const parsed = JSON.parse(reader.result);
-          if (!Array.isArray(parsed)) throw new Error('Invalid format');
-          const normalized = parsed.map(n => ({
-            id: n.id || ('note-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)),
-            content: n.content || '',
-            tags: Array.isArray(n.tags) ? n.tags : [],
-            pinned: !!n.pinned,
-            trashed: !!n.trashed,
-            createdAt: n.createdAt || n.updatedAt || Date.now(),
-            updatedAt: n.updatedAt || Date.now()
-          }));
+          const parseTs = (val, fallback) => {
+            if (typeof val === 'number' && !Number.isNaN(val)) return val;
+            if (typeof val === 'string') {
+              const t = Date.parse(val);
+              if (!Number.isNaN(t)) return t;
+            }
+            return fallback;
+          };
+          const cleanId = (rawId, idx) => {
+            const safe = String(rawId || '').replace(/[^a-zA-Z0-9_-]/g, '');
+            return safe || ('note-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).slice(2, 6));
+          };
+
+          let normalized = [];
+          if (Array.isArray(parsed)) {
+            normalized = parsed.map((n, idx) => {
+              const now = Date.now();
+              const updated = parseTs(n.updatedAt, now);
+              const created = parseTs(n.createdAt, updated);
+              return {
+                id: cleanId(n.id, idx),
+                content: String(n.content || '').replace(/\r\n/g, '\n'),
+                tags: Array.isArray(n.tags) ? n.tags.map(String) : [],
+                pinned: !!n.pinned,
+                trashed: !!n.trashed,
+                createdAt: created,
+                updatedAt: updated
+              };
+            });
+          } else if (parsed && (Array.isArray(parsed.activeNotes) || Array.isArray(parsed.trashedNotes))) {
+            const active = Array.isArray(parsed.activeNotes) ? parsed.activeNotes : [];
+            const trashed = Array.isArray(parsed.trashedNotes) ? parsed.trashedNotes : [];
+            const convertSN = (n, isTrashed, idx) => {
+              const now = Date.now();
+              const created = parseTs(n.creationDate, now);
+              const updated = parseTs(n.lastModified, created);
+              return {
+                id: 'sn-' + cleanId(n.id, idx),
+                content: String(n.content || '').replace(/\r\n/g, '\n'),
+                tags: Array.isArray(n.tags) ? n.tags.map(String) : [],
+                pinned: !isTrashed && !!n.pinned,
+                trashed: isTrashed,
+                createdAt: created,
+                updatedAt: updated
+              };
+            };
+            normalized = [
+              ...active.map((n, i) => convertSN(n, false, i)),
+              ...trashed.map((n, i) => convertSN(n, true, active.length + i))
+            ];
+          } else {
+            throw new Error('Invalid format');
+          }
+
+          if (normalized.length === 0) {
+            showToast('インポート対象のメモが見つかりませんでした');
+            return;
+          }
+
+          dataModal.classList.add('hidden');
+          showToast(`${normalized.length}件をインポート中...`);
+
           if (isFirebaseConfigured && db && currentUser) {
-            for (const item of normalized) {
-              await persistNote(item);
+            const chunkSize = 20;
+            for (let i = 0; i < normalized.length; i += chunkSize) {
+              const chunk = normalized.slice(i, i + chunkSize);
+              await Promise.all(chunk.map(item => persistNote(item)));
             }
           } else {
-            notes = normalized;
+            const existingIds = new Set(notes.map(n => n.id));
+            const merged = [...notes];
+            normalized.forEach(item => {
+              if (existingIds.has(item.id)) {
+                const idx = merged.findIndex(n => n.id === item.id);
+                if (idx >= 0) merged[idx] = item;
+              } else {
+                merged.push(item);
+              }
+            });
+            notes = merged;
             saveLocalNotes();
             renderFilters();
             const visible = getFilteredNotes();
@@ -989,8 +1053,7 @@
             renderNoteList();
             renderEditor();
           }
-          dataModal.classList.add('hidden');
-          showToast(`${normalized.length}件のメモを復元しました`);
+          showToast(`${normalized.length}件のメモをインポートしました`);
         } catch (err) {
           showToast('JSONファイルの読み込みに失敗しました');
         }
