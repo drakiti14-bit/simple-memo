@@ -332,9 +332,10 @@
       <p id="backupReminderDesc" class="text-xs text-slate-300 leading-relaxed mb-4">
         前回のバックアップから Windows で 30 回目のアクセスになりました。現在のメモを JSON ファイルで保存しておきますか？
       </p>
-      <div class="flex items-center justify-end gap-2">
-        <button id="dismissBackupReminderBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition">あとにする</button>
-        <button id="runBackupReminderBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white transition">バックアップする</button>
+      <div class="flex flex-col gap-2">
+        <button id="runBackupReminderSnBtn" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-brand-500 hover:bg-brand-600 text-white transition">Standard Notes 形式で保存（タグ・日時付き）</button>
+        <button id="runBackupReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition">SimpleMemo 形式で保存（.json）</button>
+        <button id="dismissBackupReminderBtn" type="button" class="w-full py-2 px-4 rounded-xl text-xs font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 transition">あとにする</button>
       </div>
     </div>
   </div>
@@ -497,6 +498,7 @@
     const backupReminderDesc = document.getElementById('backupReminderDesc');
     const dismissBackupReminderBtn = document.getElementById('dismissBackupReminderBtn');
     const runBackupReminderBtn = document.getElementById('runBackupReminderBtn');
+    const runBackupReminderSnBtn = document.getElementById('runBackupReminderSnBtn');
     const toastEl = document.getElementById('toast');
 
     function showToast(msg) {
@@ -815,7 +817,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v20`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v21`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1636,7 +1638,7 @@
         const next = prev + 1;
         localStorage.setItem(WIN_VISIT_COUNT_KEY, String(next));
         if (next % 30 === 0) {
-          backupReminderDesc.textContent = `前回のバックアップから Windows で ${next} 回目のアクセスになりました。現在のメモ（${notes.length}件）を JSON ファイルでバックアップしますか？`;
+          backupReminderDesc.textContent = `前回のバックアップから Windows で ${next} 回目のアクセスになりました。現在のメモ（${notes.length}件）をバックアップしますか？`;
           backupReminderModal.classList.remove('hidden');
         }
       } catch (e) {}
@@ -1817,6 +1819,7 @@
       if (e.target === backupReminderModal) backupReminderModal.classList.add('hidden');
     });
     runBackupReminderBtn.addEventListener('click', exportNotesToJson);
+    runBackupReminderSnBtn.addEventListener('click', exportNotesToStandardNotes);
 
     async function commitImportedNotes(normalized) {
       if (!normalized || normalized.length === 0) {
