@@ -387,6 +387,7 @@
     const WIN_VISIT_COUNT_KEY = 'simplememo_win_visit_count_v1';
     const TAG_ORDER_KEY = 'simplememo_tag_order_v1';
     const SIDEBAR_WIDTH_KEY = 'simplememo_sidebar_width_v1';
+    const META_DOC_ID = '__simplememo_meta__';
 
     let auth = null;
     let db = null;
@@ -662,11 +663,26 @@
       }
     }
 
-    function saveTagOrder(order) {
-      tagOrder = order;
+    async function persistTagOrderCloud(order) {
+      if (isFirebaseConfigured && db && currentUser) {
+        try {
+          await setDoc(doc(db, 'users', currentUser.uid, 'notes', META_DOC_ID), {
+            type: 'meta',
+            tagOrder: Array.isArray(order) ? order : [],
+            updatedAt: Date.now()
+          }, { merge: true });
+        } catch (err) {}
+      }
+    }
+
+    function saveTagOrder(order, syncCloud = true) {
+      tagOrder = Array.isArray(order) ? order.map(String) : [];
       try {
         localStorage.setItem(TAG_ORDER_KEY, JSON.stringify(tagOrder));
       } catch (e) {}
+      if (syncCloud) {
+        persistTagOrderCloud(tagOrder);
+      }
     }
 
     function getAllTags() {
@@ -1860,8 +1876,16 @@
       const notesCol = collection(db, 'users', user.uid, 'notes');
       unsubscribeNotes = onSnapshot(notesCol, (snapshot) => {
         const remoteNotes = [];
+        let hasCloudMeta = false;
         snapshot.forEach(docSnap => {
           const d = docSnap.data();
+          if (docSnap.id === META_DOC_ID || d.type === 'meta') {
+            hasCloudMeta = true;
+            if (Array.isArray(d.tagOrder)) {
+              saveTagOrder(d.tagOrder, false);
+            }
+            return;
+          }
           remoteNotes.push({
             id: docSnap.id,
             content: d.content || '',
@@ -1872,6 +1896,9 @@
             updatedAt: d.updatedAt || Date.now()
           });
         });
+        if (!hasCloudMeta && tagOrder.length > 0) {
+          persistTagOrderCloud(tagOrder);
+        }
 
         // Preserve unsaved local text if currently typing in the active note
         if (dirtyNoteId) {
