@@ -35,6 +35,12 @@
         },
       },
     };
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
   </script>
   <style>
     * { box-sizing: border-box; }
@@ -1067,13 +1073,37 @@
         await signOut(auth);
       });
 
+      function updateConnectionStatus() {
+        if (!currentUser) {
+          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
+          syncModeLabel.textContent = '未ログイン';
+          return;
+        }
+        if (navigator.onLine) {
+          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+          syncModeLabel.textContent = 'Firebaseリアルタイム同期';
+        } else {
+          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+          syncModeLabel.textContent = 'オフライン動作中（復帰時に同期）';
+        }
+      }
+
+      window.addEventListener('online', () => {
+        updateConnectionStatus();
+        if (currentUser) showToast('オンラインに復帰しました（自動同期中）');
+      });
+
+      window.addEventListener('offline', () => {
+        updateConnectionStatus();
+        if (currentUser) showToast('オフラインモード：そのまま編集できます');
+      });
+
       onAuthStateChanged(auth, (user) => {
         currentUser = user;
         if (user) {
           authScreen.classList.add('hidden');
           logoutBtn.classList.remove('hidden');
-          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
-          syncModeLabel.textContent = 'Firebaseリアルタイム同期';
+          updateConnectionStatus();
           startCloudSync(user);
         } else {
           if (unsubscribeNotes) unsubscribeNotes();
@@ -1081,8 +1111,7 @@
           activeNoteId = null;
           logoutBtn.classList.add('hidden');
           authScreen.classList.remove('hidden');
-          syncDot.className = 'w-1.5 h-1.5 rounded-full bg-slate-500';
-          syncModeLabel.textContent = '未ログイン';
+          updateConnectionStatus();
         }
       });
     } else {
