@@ -274,7 +274,10 @@
         </p>
         <div class="flex flex-col gap-2.5">
           <button id="exportJsonBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">
-            メモをJSONファイルで書き出す
+            メモをJSONファイルで書き出す（SimpleMemo形式）
+          </button>
+          <button id="exportStandardNotesBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs font-semibold transition">
+            Standard Notes 形式で書き出す（タグ・日時付き）
           </button>
           <label class="w-full py-2.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-center text-xs font-semibold cursor-pointer transition">
             JSON / Simplenote / Standard Notes からインポート
@@ -460,6 +463,7 @@
     const dataModal = document.getElementById('dataModal');
     const closeDataModalBtn = document.getElementById('closeDataModalBtn');
     const exportJsonBtn = document.getElementById('exportJsonBtn');
+    const exportStandardNotesBtn = document.getElementById('exportStandardNotesBtn');
     const importJsonInput = document.getElementById('importJsonInput');
     const dataModalDefaultView = document.getElementById('dataModalDefaultView');
     const snImportPickerView = document.getElementById('snImportPickerView');
@@ -811,7 +815,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v19`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v20`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1680,7 +1684,134 @@
       showToast('バックアップを書き出しました');
     }
 
+    function generateUuidV4() {
+      if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    function buildStandardNotesBackupJson() {
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const items = [];
+      const tagRefsMap = new Map();
+
+      notes.forEach((n) => {
+        const noteUuid = generateUuidV4();
+        const rawLines = String(n.content || '').replace(/\r\n/g, '\n').split('\n');
+        const title = (rawLines[0] || '').trim() || '無題のメモ';
+        const text = rawLines.slice(1).join('\n');
+
+        const createdMs = n.createdAt || n.updatedAt || nowMs;
+        const updatedMs = n.updatedAt || createdMs;
+        const createdIso = new Date(createdMs).toISOString();
+        const updatedIso = new Date(updatedMs).toISOString();
+
+        items.push({
+          content_type: 'Note',
+          content: {
+            title,
+            text,
+            references: [],
+            appData: {
+              'org.standardnotes.sn': {
+                client_updated_at: updatedIso,
+                pinned: Boolean(n.pinned && !n.trashed)
+              }
+            },
+            trashed: Boolean(n.trashed)
+          },
+          created_at: createdIso,
+          updated_at: updatedIso,
+          created_at_timestamp: createdMs * 1000,
+          updated_at_timestamp: updatedMs * 1000,
+          uuid: noteUuid
+        });
+
+        const uniqueTags = Array.from(new Set((Array.isArray(n.tags) ? n.tags : []).map(t => String(t).trim()).filter(Boolean)));
+        uniqueTags.forEach((tag) => {
+          if (!tagRefsMap.has(tag)) tagRefsMap.set(tag, []);
+          tagRefsMap.get(tag).push({ uuid: noteUuid, content_type: 'Note' });
+        });
+      });
+
+      const orderedTagNames = [
+        ...tagOrder.filter(t => tagRefsMap.has(t)),
+        ...Array.from(tagRefsMap.keys()).filter(t => !tagOrder.includes(t)).sort((a, b) => a.localeCompare(b, 'ja'))
+      ];
+
+      orderedTagNames.forEach((tagTitle) => {
+        items.push({
+          content_type: 'Tag',
+          content: {
+            title: tagTitle,
+            references: tagRefsMap.get(tagTitle) || [],
+            appData: {
+              'org.standardnotes.sn': {
+                client_updated_at: nowIso
+              }
+            }
+          },
+          created_at: nowIso,
+          updated_at: nowIso,
+          created_at_timestamp: nowMs * 1000,
+          updated_at_timestamp: nowMs * 1000,
+          uuid: generateUuidV4()
+        });
+      });
+
+      return JSON.stringify({ version: '004', items }, null, 2);
+    }
+
+    async function exportNotesToStandardNotes() {
+      const jsonText = buildStandardNotesBackupJson();
+      const fileName = `simplememo-standardnotes-backup-${new Date().toISOString().slice(0, 10)}.txt`;
+
+      if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const handle = await window.showSaveFilePicker({
+            id: 'simplememo-backup',
+            suggestedName: fileName,
+            types: [{
+              description: 'Standard Notes バックアップファイル',
+              accept: { 'text/plain': ['.txt'], 'application/json': ['.json'] }
+            }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(jsonText);
+          await writable.close();
+          try { localStorage.setItem(WIN_VISIT_COUNT_KEY, '0'); } catch (e) {}
+          closeDataModal();
+          backupReminderModal.classList.add('hidden');
+          showToast('Standard Notes 形式で保存しました');
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const blob = new Blob([jsonText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      try { localStorage.setItem(WIN_VISIT_COUNT_KEY, '0'); } catch (e) {}
+      closeDataModal();
+      backupReminderModal.classList.add('hidden');
+      showToast('Standard Notes 形式で書き出しました');
+    }
+
     exportJsonBtn.addEventListener('click', exportNotesToJson);
+    exportStandardNotesBtn.addEventListener('click', exportNotesToStandardNotes);
     dismissBackupReminderBtn.addEventListener('click', () => backupReminderModal.classList.add('hidden'));
     backupReminderModal.addEventListener('click', (e) => {
       if (e.target === backupReminderModal) backupReminderModal.classList.add('hidden');
