@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v67</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v68</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1311,6 +1311,12 @@
           return true;
         })
         .sort((a, b) => {
+          if (activeFilter !== 'trash' && reminderFilter !== 'none') {
+            const aRem = (a.reminder && a.reminder.at) ? Number(a.reminder.at) : Number.MAX_SAFE_INTEGER;
+            const bRem = (b.reminder && b.reminder.at) ? Number(b.reminder.at) : Number.MAX_SAFE_INTEGER;
+            if (aRem !== bRem) return aRem - bRem;
+            return (b.updatedAt || 0) - (a.updatedAt || 0);
+          }
           if (activeFilter !== 'trash' && a.pinned !== b.pinned) {
             return a.pinned ? -1 : 1;
           }
@@ -1399,7 +1405,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v67`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v68`;
 
       const listSig = JSON.stringify({
         activeFilter,
