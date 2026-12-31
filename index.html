@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v68</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v69</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -284,12 +284,12 @@
         <!-- Sort & Reminder Filter Control -->
         <div class="flex items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-800/80">
           <div class="flex items-center gap-1.5 shrink-0">
-            <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-slate-700 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
+            <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-amber-500/20 text-amber-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-amber-500/60 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
               <option value="none">🔔 指定なし</option>
               <option value="has_reminder">🔔 すべて</option>
               <option value="today">今日</option>
               <option value="today_tomorrow">今日と明日</option>
-              <option value="next_3d">今日から3日</option>
+              <option value="next_3d" selected>今日から3日</option>
               <option value="next_7d">今日から7日</option>
               <option value="next_weekend">次の土日</option>
               <option value="next_next_weekend">次の次の土日</option>
@@ -828,7 +828,7 @@
     let searchQuery = '';
     let activeFilter = 'all';
     let sortBy = 'created_desc';
-    let reminderFilter = 'none';
+    let reminderFilter = 'next_3d';
     let isPreview = false;
     const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isIOSDevice) { const tvb = document.getElementById('topVersionBadge'); if (tvb) tvb.classList.remove('md:hidden'); }
@@ -1405,7 +1405,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v68`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v69`;
 
       const listSig = JSON.stringify({
         activeFilter,
