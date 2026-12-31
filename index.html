@@ -236,7 +236,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v49</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v50</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -268,7 +268,7 @@
         <!-- View Tabs (All / Trash) & Tags -->
         <div class="relative mt-2.5">
           <div class="flex flex-wrap items-start content-start gap-1.5 max-h-[90px] overflow-y-auto overflow-x-hidden pb-0.5 pr-0.5" id="filterBar"></div>
-          <button id="scrollTopTagBtn" type="button" title="タグの先頭（「すべて」）へ戻る" aria-label="タグの先頭へ戻る" class="absolute right-1.5 bottom-1 z-10 w-7 h-7 rounded-full bg-emerald-500/90 hover:bg-emerald-500 active:scale-95 text-white shadow-md border border-emerald-300/50 flex items-center justify-center transition-all duration-200 opacity-0 pointer-events-none scale-90 backdrop-blur-sm">
+          <button id="scrollTopTagBtn" type="button" title="タグの先頭へ戻り「すべて」を選択" aria-label="タグの先頭へ戻りすべてを選択" class="absolute right-1.5 bottom-1 z-10 w-7 h-7 rounded-full bg-emerald-500/90 hover:bg-emerald-500 active:scale-95 text-white shadow-md border border-emerald-300/50 flex items-center justify-center transition-all duration-200 opacity-0 pointer-events-none scale-90 backdrop-blur-sm">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
           </button>
         </div>
@@ -1239,7 +1239,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v49`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v50`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1721,6 +1721,16 @@
     }
     if (scrollTopTagBtn && filterBarEl) {
       scrollTopTagBtn.addEventListener('click', () => {
+        if (activeFilter !== 'all') {
+          activeFilter = 'all';
+          updateFilterSelection();
+          const visible = getFilteredNotes();
+          if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
+            activeNoteId = visible.length > 0 ? visible[0].id : null;
+          }
+          renderNoteList();
+          renderEditor(true);
+        }
         try {
           filterBarEl.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {
