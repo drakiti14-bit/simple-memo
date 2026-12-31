@@ -49,6 +49,8 @@
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+    #searchInput::-webkit-search-cancel-button,
+    #searchInput::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
     .md-preview h1 { font-size: 1.5rem; font-weight: 700; margin: 0.75rem 0 0.5rem; line-height: 1.35; }
     .md-preview h2 { font-size: 1.25rem; font-weight: 700; margin: 0.75rem 0 0.4rem; line-height: 1.4; }
     .md-preview h3 { font-size: 1.05rem; font-weight: 600; margin: 0.6rem 0 0.3rem; }
@@ -234,7 +236,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v44</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v45</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -255,13 +257,13 @@
 
       <!-- Search Input & Filters -->
       <div class="px-3 py-2.5 border-b border-slate-800 bg-slate-900">
-        <div class="relative flex items-center">
+        <form id="searchForm" action="javascript:void(0)" class="relative flex items-center">
           <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input id="searchInput" type="text" placeholder="メモ・タグを検索..." class="w-full pl-9 pr-8 py-1.5 text-sm rounded-lg bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-slate-900 focus:outline-none transition" />
+          <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="メモ・タグを検索..." class="w-full pl-9 pr-8 py-1.5 text-sm rounded-lg bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-slate-900 focus:outline-none transition" />
           <button id="clearSearchBtn" type="button" class="hidden absolute right-2 p-1 text-slate-400 hover:text-slate-200" title="検索をクリア">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           </button>
-        </div>
+        </form>
 
         <!-- View Tabs (All / Trash) & Tags -->
         <div class="flex flex-wrap items-start content-start gap-1.5 mt-2.5 max-h-[90px] overflow-y-auto overflow-x-hidden pb-0.5 pr-0.5" id="filterBar"></div>
@@ -752,6 +754,7 @@
     const noteListEl = document.getElementById('noteList');
     const scrollTopListBtn = document.getElementById('scrollTopListBtn');
     const filterBarEl = document.getElementById('filterBar');
+    const searchForm = document.getElementById('searchForm');
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const sortSelect = document.getElementById('sortSelect');
@@ -1221,7 +1224,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v44`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v45`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1871,11 +1874,45 @@
       });
     }
 
+    let isSearchComposing = false;
+    searchInput.addEventListener('compositionstart', () => {
+      isSearchComposing = true;
+    });
+    searchInput.addEventListener('compositionend', () => {
+      isSearchComposing = false;
+    });
+
     searchInput.addEventListener('input', (e) => {
       searchQuery = e.target.value;
       clearSearchBtn.classList.toggle('hidden', !searchQuery);
       renderNoteList();
     });
+
+    if (searchForm) {
+      searchForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        searchInput.blur();
+      });
+    }
+
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !isSearchComposing && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        searchInput.blur();
+      }
+    });
+
+    document.addEventListener('touchstart', (e) => {
+      if (document.activeElement === searchInput && searchForm && !searchForm.contains(e.target)) {
+        searchInput.blur();
+      }
+    }, { passive: true });
+
+    sidebarPanel.addEventListener('touchmove', () => {
+      if (window.innerWidth < 768 && document.activeElement === searchInput) {
+        searchInput.blur();
+      }
+    }, { passive: true });
 
     clearSearchBtn.addEventListener('click', () => {
       searchQuery = '';
