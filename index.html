@@ -162,13 +162,23 @@
     .tag-reorder-row {
       user-select: none;
       -webkit-user-select: none;
-      transition: background-color 0.12s ease;
+      will-change: transform;
     }
-    .tag-reorder-row.is-dragging {
-      background-color: rgba(51, 97, 204, 0.28);
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-      position: relative;
-      z-index: 10;
+    .tag-reorder-row.is-placeholder {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .tag-reorder-ghost {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      margin: 0;
+      border-radius: 12px;
+      background-color: #1e293b;
+      border: 1px solid rgba(96, 165, 250, 0.55);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(51, 97, 204, 0.25);
+      transform-origin: center center;
+      will-change: transform;
     }
     .tag-drag-handle {
       touch-action: none;
@@ -221,7 +231,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v37</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v38</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1176,7 +1186,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v37`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v38`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1863,7 +1873,79 @@
     }
 
     let reorderDrag = null;
+
+    function animateReorderInsert(dragRow, targetSib, insertBeforeTarget) {
+      const rows = Array.from(tagReorderList.querySelectorAll('.tag-reorder-row'));
+      const prevTops = new Map();
+      rows.forEach(r => {
+        if (r !== dragRow) prevTops.set(r, r.getBoundingClientRect().top);
+      });
+
+      if (insertBeforeTarget) {
+        tagReorderList.insertBefore(dragRow, targetSib);
+      } else {
+        tagReorderList.insertBefore(dragRow, targetSib.nextElementSibling);
+      }
+
+      rows.forEach(r => {
+        if (r === dragRow) return;
+        const oldTop = prevTops.get(r);
+        const newTop = r.getBoundingClientRect().top;
+        const deltaY = oldTop - newTop;
+        if (Math.abs(deltaY) < 0.5) return;
+        r.style.transition = 'none';
+        r.style.transform = `translate3d(0, ${deltaY}px, 0)`;
+        r.getBoundingClientRect();
+        r.style.transition = 'transform 200ms cubic-bezier(0.2, 0.85, 0.25, 1)';
+        r.style.transform = 'translate3d(0, 0, 0)';
+      });
+    }
+
+    function updateReorderHover(clientY) {
+      if (!reorderDrag) return;
+      const siblings = Array.from(tagReorderList.querySelectorAll('.tag-reorder-row'));
+      for (const sib of siblings) {
+        if (sib === reorderDrag.row) continue;
+        const rect = sib.getBoundingClientRect();
+        if (clientY >= rect.top && clientY <= rect.bottom) {
+          const midY = rect.top + rect.height / 2;
+          if (clientY < midY) {
+            if (sib.previousElementSibling !== reorderDrag.row) {
+              animateReorderInsert(reorderDrag.row, sib, true);
+            }
+          } else {
+            if (sib.nextElementSibling !== reorderDrag.row) {
+              animateReorderInsert(reorderDrag.row, sib, false);
+            }
+          }
+          break;
+        }
+      }
+    }
+
+    function runReorderAutoScroll() {
+      if (!reorderDrag) return;
+      const listRect = tagReorderList.getBoundingClientRect();
+      const edgeZone = 52;
+      const y = reorderDrag.lastClientY;
+      let speed = 0;
+      if (y < listRect.top + edgeZone) {
+        speed = -Math.max(2, Math.round(((listRect.top + edgeZone - y) / edgeZone) * 12));
+      } else if (y > listRect.bottom - edgeZone) {
+        speed = Math.max(2, Math.round(((y - (listRect.bottom - edgeZone)) / edgeZone) * 12));
+      }
+      if (speed !== 0) {
+        const prev = tagReorderList.scrollTop;
+        tagReorderList.scrollTop += speed;
+        if (tagReorderList.scrollTop !== prev) {
+          updateReorderHover(y);
+        }
+      }
+      reorderDrag.rafId = requestAnimationFrame(runReorderAutoScroll);
+    }
+
     tagReorderList.addEventListener('pointerdown', (e) => {
+      if (reorderDrag) return;
       const row = e.target.closest('.tag-reorder-row');
       if (!row) return;
       const handle = e.target.closest('.tag-drag-handle');
@@ -1871,53 +1953,79 @@
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
       e.preventDefault();
+      const rect = row.getBoundingClientRect();
+      const ghost = row.cloneNode(true);
+      ghost.classList.remove('tag-reorder-row', 'bg-slate-900', 'hover:bg-slate-800/70');
+      ghost.classList.add('tag-reorder-ghost');
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      ghost.style.transform = 'translate3d(0, 0, 0) scale(1)';
+      document.body.appendChild(ghost);
+
+      // Gentle iOS-style lift animation
+      requestAnimationFrame(() => {
+        if (!ghost.isConnected) return;
+        ghost.style.transition = 'transform 140ms cubic-bezier(0.2, 0.85, 0.25, 1)';
+        ghost.style.transform = 'translate3d(0, 0, 0) scale(1.03)';
+        setTimeout(() => {
+          if (reorderDrag && reorderDrag.ghost === ghost) {
+            ghost.style.transition = 'none';
+          }
+        }, 150);
+      });
+
       const captureTarget = handle || row;
       try { captureTarget.setPointerCapture(e.pointerId); } catch (err) {}
-      row.classList.add('is-dragging');
+      row.classList.add('is-placeholder');
+
       reorderDrag = {
         row,
+        ghost,
         pointerId: e.pointerId,
-        captureTarget
+        captureTarget,
+        startY: e.clientY,
+        originTop: rect.top,
+        lastClientY: e.clientY,
+        rafId: null
       };
+      reorderDrag.rafId = requestAnimationFrame(runReorderAutoScroll);
     });
 
     tagReorderList.addEventListener('pointermove', (e) => {
       if (!reorderDrag || e.pointerId !== reorderDrag.pointerId) return;
       e.preventDefault();
 
-      const listRect = tagReorderList.getBoundingClientRect();
-      const edgeZone = 44;
-      if (e.clientY < listRect.top + edgeZone) {
-        tagReorderList.scrollTop -= 10;
-      } else if (e.clientY > listRect.bottom - edgeZone) {
-        tagReorderList.scrollTop += 10;
-      }
-
-      const siblings = Array.from(tagReorderList.querySelectorAll('.tag-reorder-row'));
-      for (const sib of siblings) {
-        if (sib === reorderDrag.row) continue;
-        const rect = sib.getBoundingClientRect();
-        if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
-          const midY = rect.top + rect.height / 2;
-          if (e.clientY < midY) {
-            if (sib.previousElementSibling !== reorderDrag.row) {
-              tagReorderList.insertBefore(reorderDrag.row, sib);
-            }
-          } else {
-            if (sib.nextElementSibling !== reorderDrag.row) {
-              tagReorderList.insertBefore(reorderDrag.row, sib.nextElementSibling);
-            }
-          }
-          break;
-        }
-      }
+      reorderDrag.lastClientY = e.clientY;
+      const dy = e.clientY - reorderDrag.startY;
+      reorderDrag.ghost.style.transition = 'none';
+      reorderDrag.ghost.style.transform = `translate3d(0, ${dy}px, 0) scale(1.03)`;
+      updateReorderHover(e.clientY);
     });
 
     const finishReorderDrag = (e) => {
       if (!reorderDrag || e.pointerId !== reorderDrag.pointerId) return;
-      try { reorderDrag.captureTarget.releasePointerCapture(e.pointerId); } catch (err) {}
-      reorderDrag.row.classList.remove('is-dragging');
+      const st = reorderDrag;
       reorderDrag = null;
+      if (st.rafId) cancelAnimationFrame(st.rafId);
+      try { st.captureTarget.releasePointerCapture(e.pointerId); } catch (err) {}
+
+      // Smoothly drop floating card into its final slot
+      const targetRect = st.row.getBoundingClientRect();
+      const dropDy = targetRect.top - st.originTop;
+      st.ghost.style.transition = 'transform 180ms cubic-bezier(0.2, 0.85, 0.25, 1), box-shadow 180ms ease';
+      st.ghost.style.transform = `translate3d(0, ${dropDy}px, 0) scale(1)`;
+      st.ghost.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.2)';
+
+      setTimeout(() => {
+        if (st.ghost.isConnected) st.ghost.remove();
+        st.row.classList.remove('is-placeholder');
+        tagReorderList.querySelectorAll('.tag-reorder-row').forEach(r => {
+          r.style.transition = '';
+          r.style.transform = '';
+        });
+      }, 190);
     };
     tagReorderList.addEventListener('pointerup', finishReorderDrag);
     tagReorderList.addEventListener('pointercancel', finishReorderDrag);
