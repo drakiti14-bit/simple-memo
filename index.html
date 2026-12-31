@@ -239,7 +239,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v55</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v56</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -593,8 +593,49 @@
         <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
           <input type="radio" name="reminderRepeatMode" value="repeat" class="accent-amber-500" />
           <span>繰り返し：</span>
-          <input id="reminderRepeatDaysInput" type="number" min="1" max="365" value="3" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <input id="reminderRepeatDaysInput" type="number" min="1" max="365" value="3" class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
           <span>日後に再通知</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
+          <input type="radio" name="reminderRepeatMode" value="weekly" class="accent-amber-500" />
+          <span>毎週</span>
+          <select id="reminderWeeklyDaySelect" aria-label="毎週の曜日" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400">
+            <option value="1">月</option>
+            <option value="2">火</option>
+            <option value="3">水</option>
+            <option value="4">木</option>
+            <option value="5">金</option>
+            <option value="6">土</option>
+            <option value="0">日</option>
+          </select>
+          <span>曜日</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
+          <input type="radio" name="reminderRepeatMode" value="monthly_nth_weekday" class="accent-amber-500" />
+          <span>毎月第</span>
+          <select id="reminderMonthlyNthSelect" aria-label="毎月の第何週" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400">
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+          <span>の</span>
+          <select id="reminderMonthlyWeekdaySelect" aria-label="毎月第何の曜日" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400">
+            <option value="1">月</option>
+            <option value="2">火</option>
+            <option value="3">水</option>
+            <option value="4">木</option>
+            <option value="5">金</option>
+            <option value="6">土</option>
+            <option value="0">日</option>
+          </select>
+          <span>曜日</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
+          <input type="radio" name="reminderRepeatMode" value="monthly_day" class="accent-amber-500" />
+          <span>毎月</span>
+          <input id="reminderMonthlyDayInput" type="number" min="1" max="31" value="1" class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <span>日（月末のない月は末日）</span>
         </label>
       </div>
 
@@ -661,6 +702,26 @@
       </div>
     </div>
   </div>
+
+  <!-- Recurring Note Context Action Modal -->
+  <div id="recurringNoteActionModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-2">
+        <h2 class="text-base font-semibold text-slate-100">繰り返しメモの削除</h2>
+        <button id="closeRecurringActionModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-200">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <p id="recurringActionTitleLabel" class="text-xs text-slate-300 font-medium truncate mb-1"></p>
+      <p id="recurringActionRuleLabel" class="text-[11px] text-amber-300 mb-4"></p>
+      <div class="flex flex-col gap-2">
+        <button id="recurringDeleteThisOnlyBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition">このメモだけ削除（次回分を自動作成）</button>
+        <button id="recurringDeleteAllBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-bold transition">繰り返しも含めて削除</button>
+        <button id="cancelRecurringActionBtn" type="button" class="w-full py-2 px-4 rounded-xl border border-slate-700 text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-xs font-medium transition">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
 
   <!-- Tag Reorder Modal -->
   <div id="tagReorderModal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[1px] flex items-center justify-center p-4">
@@ -882,9 +943,9 @@
       if (undoTrashBar) undoTrashBar.classList.add('hidden');
     }
 
-    function showUndoTrashBar(noteId, wasPinned) {
+    function showUndoTrashBar(noteId, wasPinned, spawnedNoteId = null) {
       clearTimeout(undoTrashTimer);
-      lastTrashedInfo = { id: noteId, wasPinned: Boolean(wasPinned) };
+      lastTrashedInfo = { id: noteId, wasPinned: Boolean(wasPinned), spawnedNoteId: spawnedNoteId || null };
       // Hide plain toast so they don't overlap
       clearTimeout(toastTimer);
       toastEl.classList.remove('opacity-100', 'translate-y-0');
@@ -1040,6 +1101,7 @@
             reminder: note.reminder ? {
               at: Number(note.reminder.at),
               repeatDays: Number(note.reminder.repeatDays) || 0,
+              repeatRule: note.reminder.repeatRule || null,
               notifiedAt: note.reminder.notifiedAt ? Number(note.reminder.notifiedAt) : null
             } : null
           }, { merge: true });
@@ -1303,7 +1365,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v55`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v56`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1311,7 +1373,7 @@
         reminderFilter,
         isSelectMode,
         selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
-        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.notifiedAt || 0] : null])
+        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.repeatRule || null, n.reminder.notifiedAt || 0] : null])
       });
 
       if (listSig === lastListSig && noteListEl.children.length > 0) {
@@ -1339,7 +1401,10 @@
           ? `<svg class="w-3 h-3 text-brand-500 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/></svg>`
           : '';
         const reminderBadge = (!n.trashed && n.reminder && n.reminder.at)
-          ? `<span class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded ${n.reminder.notifiedAt ? 'bg-slate-700/70 text-slate-400' : 'bg-amber-500/20 text-amber-300'} shrink-0" title="リマインダー: ${escapeHtml(formatTime(n.reminder.at))}">🔔${escapeHtml(formatShortReminderTime(n.reminder.at))}${n.reminder.repeatDays > 0 ? ` ↻${n.reminder.repeatDays}日` : ''}</span>`
+          ? (() => {
+              const rlbl = formatRepeatRuleShort(n.reminder);
+              return `<span class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded ${n.reminder.notifiedAt ? 'bg-slate-700/70 text-slate-400' : 'bg-amber-500/20 text-amber-300'} shrink-0" title="リマインダー: ${escapeHtml(formatTime(n.reminder.at))}${rlbl ? `（${escapeHtml(rlbl)}）` : ''}">🔔${escapeHtml(formatShortReminderTime(n.reminder.at))}${rlbl ? ` ↻${escapeHtml(rlbl)}` : ''}</span>`;
+            })()
           : '';
         const tagBadges = (n.tags || []).slice(0, 3).map(t => {
           const isTagActive = activeFilter === `tag:${t}`;
@@ -2677,11 +2742,13 @@
       });
     }
 
-    async function moveNoteToTrashById(noteId) {
+    async function moveNoteToTrashById(noteId, options = {}) {
+      const { skipRecurringSpawn = false } = options;
       const note = notes.find(n => n.id === noteId);
       if (!note || note.trashed) return;
       ensureTagsPreserved(note.tags);
       const wasPinned = Boolean(note.pinned);
+      const spawned = skipRecurringSpawn ? null : await spawnNextRecurringNote(note);
       note.trashed = true;
       note.pinned = false;
       note.updatedAt = Date.now();
@@ -2693,13 +2760,20 @@
       }
       renderNoteList();
       renderEditor();
-      showUndoTrashBar(noteId, wasPinned);
+      showUndoTrashBar(noteId, wasPinned, spawned ? spawned.id : null);
+      if (skipRecurringSpawn) {
+        showToast('繰り返しも含めてゴミ箱に移動しました');
+      }
     }
 
     undoTrashBtn.addEventListener('click', async () => {
       if (!lastTrashedInfo) return;
-      const { id, wasPinned } = lastTrashedInfo;
+      const { id, wasPinned, spawnedNoteId } = lastTrashedInfo;
       hideUndoTrashBar();
+      if (spawnedNoteId) {
+        notes = notes.filter(n => n.id !== spawnedNoteId);
+        await removeNotePermanently(spawnedNoteId);
+      }
       const note = notes.find(n => n.id === id);
       if (!note) return;
       note.trashed = false;
@@ -2889,7 +2963,14 @@
       noteListEl.addEventListener('touchcancel', finishSwipe, { passive: true });
     }
 
+    let lastNoteLongPressAt = 0;
+
     noteListEl.addEventListener('click', (e) => {
+      if (Date.now() - lastNoteLongPressAt < 650) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const swipePinBtn = e.target.closest('[data-swipe-pin-id]');
       if (swipePinBtn) {
         e.preventDefault();
@@ -3057,7 +3138,10 @@
       if (targets.length === 0) return;
       ensureTagsPreserved(targets.flatMap(n => Array.isArray(n.tags) ? n.tags : []));
       const now = Date.now();
+      let spawnedCount = 0;
       for (const n of targets) {
+        const spawned = await spawnNextRecurringNote(n);
+        if (spawned) spawnedCount += 1;
         n.trashed = true;
         n.pinned = false;
         n.updatedAt = now;
@@ -3072,7 +3156,9 @@
       renderFilters();
       renderNoteList();
       renderEditor();
-      showToast(`${movedCount}件のメモをゴミ箱に移動しました`);
+      showToast(spawnedCount > 0
+        ? `${movedCount}件をゴミ箱へ移動（次回分${spawnedCount}件を自動作成）`
+        : `${movedCount}件のメモをゴミ箱に移動しました`);
     }
 
     bulkTrashHeaderBtn.addEventListener('click', moveSelectedNotesToTrash);
@@ -3214,6 +3300,7 @@
         showMobileEditor(false);
         ensureTagsPreserved(note.tags);
         const wasPinned = Boolean(note.pinned);
+        const spawned = await spawnNextRecurringNote(note);
         note.trashed = true;
         note.pinned = false;
         note.updatedAt = Date.now();
@@ -3222,7 +3309,7 @@
         activeNoteId = visible.length > 0 ? visible[0].id : null;
         renderNoteList();
         renderEditor();
-        showUndoTrashBar(note.id, wasPinned);
+        showUndoTrashBar(note.id, wasPinned, spawned ? spawned.id : null);
         await persistNote(note);
         return;
       }
@@ -3853,6 +3940,7 @@
             reminder: (d.reminder && d.reminder.at) ? {
               at: Number(d.reminder.at),
               repeatDays: Number(d.reminder.repeatDays) || 0,
+              repeatRule: d.reminder.repeatRule || null,
               notifiedAt: d.reminder.notifiedAt ? Number(d.reminder.notifiedAt) : null
             } : null
           });
@@ -3890,6 +3978,137 @@
     const reminderNoteTitleLabel = document.getElementById('reminderNoteTitleLabel');
     const reminderDatetimeInput = document.getElementById('reminderDatetimeInput');
     const reminderRepeatDaysInput = document.getElementById('reminderRepeatDaysInput');
+    const reminderWeeklyDaySelect = document.getElementById('reminderWeeklyDaySelect');
+    const reminderMonthlyNthSelect = document.getElementById('reminderMonthlyNthSelect');
+    const reminderMonthlyWeekdaySelect = document.getElementById('reminderMonthlyWeekdaySelect');
+    const reminderMonthlyDayInput = document.getElementById('reminderMonthlyDayInput');
+
+    const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'];
+    const WEEKDAY_ICS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+
+    function formatRepeatRuleShort(rem) {
+      if (!rem) return '';
+      const rule = rem.repeatRule;
+      if (rule && rule.type === 'weekly') {
+        return `毎週${WEEKDAY_JA[rule.weekday] || '月'}`;
+      }
+      if (rule && rule.type === 'monthly_nth_weekday') {
+        return `第${rule.nth}${WEEKDAY_JA[rule.weekday] || '月'}`;
+      }
+      if (rule && rule.type === 'monthly_day') {
+        return `毎月${rule.day}日`;
+      }
+      if (rem.repeatDays > 0) {
+        return `${rem.repeatDays}日`;
+      }
+      return '';
+    }
+
+    function getNthWeekdayOfMonth(year, month, nth, weekday, hh, mi) {
+      const firstDow = new Date(year, month, 1).getDay();
+      const firstMatchDay = 1 + ((weekday - firstDow + 7) % 7);
+      const targetDay = firstMatchDay + (nth - 1) * 7;
+      return new Date(year, month, targetDay, hh, mi, 0, 0);
+    }
+
+    function getMonthlyDayDate(year, month, day, hh, mi) {
+      const lastDay = new Date(year, month + 1, 0).getDate();
+      const safeDay = Math.min(Math.max(1, day), lastDay);
+      return new Date(year, month, safeDay, hh, mi, 0, 0);
+    }
+
+    function isRecurringCalendarRule(rule) {
+      return Boolean(rule && (rule.type === 'weekly' || rule.type === 'monthly_nth_weekday' || rule.type === 'monthly_day'));
+    }
+
+    function getTodayAt18Ts() {
+      const d = new Date();
+      d.setHours(18, 0, 0, 0);
+      return d.getTime();
+    }
+
+    async function spawnNextRecurringNote(sourceNote) {
+      if (!sourceNote || !sourceNote.reminder || !sourceNote.reminder.at) return null;
+      const rule = sourceNote.reminder.repeatRule;
+      if (!isRecurringCalendarRule(rule)) return null;
+
+      // Anchor to source reminder's date at 18:00 so the spawned memo is always the next matching date at 18:00
+      const baseDate = new Date(sourceNote.reminder.at);
+      baseDate.setHours(18, 0, 0, 0);
+      const nextAt = computeNextReminderAt(baseDate.getTime(), rule, 0, true);
+      const now = Date.now();
+      const newNote = {
+        id: 'note-' + now + '-' + Math.random().toString(36).slice(2, 6),
+        content: sourceNote.content || '',
+        tags: Array.isArray(sourceNote.tags) ? [...sourceNote.tags] : [],
+        pinned: false,
+        trashed: false,
+        createdAt: now,
+        updatedAt: now,
+        reminder: {
+          at: nextAt,
+          repeatDays: 0,
+          repeatRule: { ...rule },
+          notifiedAt: null
+        }
+      };
+      notes.unshift(newNote);
+      await persistNote(newNote);
+      return newNote;
+    }
+
+    function computeNextReminderAt(baseAt, repeatRule, repeatDays, mustBeStrictlyAfterBase = true) {
+      const now = Date.now();
+      const minTs = mustBeStrictlyAfterBase ? Math.max(baseAt, now) : now;
+      const baseDate = new Date(baseAt);
+      const hh = baseDate.getHours();
+      const mi = baseDate.getMinutes();
+
+      if (repeatRule && repeatRule.type === 'weekly') {
+        const targetDow = Number(repeatRule.weekday);
+        let d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mi, 0, 0);
+        const diff = (targetDow - d.getDay() + 7) % 7;
+        d.setDate(d.getDate() + diff);
+        while (mustBeStrictlyAfterBase ? d.getTime() <= minTs : d.getTime() < minTs) {
+          d.setDate(d.getDate() + 7);
+        }
+        return d.getTime();
+      }
+      if (repeatRule && repeatRule.type === 'monthly_nth_weekday') {
+        const nth = Math.max(1, Math.min(4, Number(repeatRule.nth) || 1));
+        const weekday = Math.max(0, Math.min(6, Number(repeatRule.weekday) || 1));
+        let y = baseDate.getFullYear();
+        let m = baseDate.getMonth();
+        let d = getNthWeekdayOfMonth(y, m, nth, weekday, hh, mi);
+        for (let i = 0; i < 48; i++) {
+          if (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs) break;
+          m += 1;
+          if (m > 11) { m = 0; y += 1; }
+          d = getNthWeekdayOfMonth(y, m, nth, weekday, hh, mi);
+        }
+        return d.getTime();
+      }
+      if (repeatRule && repeatRule.type === 'monthly_day') {
+        const day = Math.max(1, Math.min(31, Number(repeatRule.day) || 1));
+        let y = baseDate.getFullYear();
+        let m = baseDate.getMonth();
+        let d = getMonthlyDayDate(y, m, day, hh, mi);
+        for (let i = 0; i < 48; i++) {
+          if (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs) break;
+          m += 1;
+          if (m > 11) { m = 0; y += 1; }
+          d = getMonthlyDayDate(y, m, day, hh, mi);
+        }
+        return d.getTime();
+      }
+      if (repeatDays > 0) {
+        const stepMs = repeatDays * 24 * 60 * 60 * 1000;
+        let nextAt = baseAt + stepMs;
+        while (nextAt <= now) nextAt += stepMs;
+        return nextAt;
+      }
+      return baseAt;
+    }
     const reminderNotifStatusText = document.getElementById('reminderNotifStatusText');
     const requestNotifPermBtn = document.getElementById('requestNotifPermBtn');
     const saveReminderBtn = document.getElementById('saveReminderBtn');
@@ -3945,13 +4164,31 @@
     function getReminderFormValues() {
       const val = reminderDatetimeInput.value;
       if (!val) return null;
-      const at = new Date(val).getTime();
+      let at = new Date(val).getTime();
       if (!Number.isFinite(at)) return null;
       const modeEl = document.querySelector('input[name="reminderRepeatMode"]:checked');
-      const isRepeat = modeEl && modeEl.value === 'repeat';
-      const rawDays = parseInt(reminderRepeatDaysInput.value, 10);
-      const repeatDays = isRepeat ? Math.max(1, Math.min(365, Number.isFinite(rawDays) ? rawDays : 3)) : 0;
-      return { at, repeatDays };
+      const mode = modeEl ? modeEl.value : 'once';
+      let repeatDays = 0;
+      let repeatRule = null;
+
+      if (mode === 'repeat') {
+        const rawDays = parseInt(reminderRepeatDaysInput.value, 10);
+        repeatDays = Math.max(1, Math.min(365, Number.isFinite(rawDays) ? rawDays : 3));
+      } else if (mode === 'weekly') {
+        const weekday = parseInt(reminderWeeklyDaySelect ? reminderWeeklyDaySelect.value : '1', 10);
+        repeatRule = { type: 'weekly', weekday: Number.isFinite(weekday) ? weekday : 1 };
+        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+      } else if (mode === 'monthly_nth_weekday') {
+        const nth = Math.max(1, Math.min(4, parseInt(reminderMonthlyNthSelect ? reminderMonthlyNthSelect.value : '1', 10) || 1));
+        const weekday = Math.max(0, Math.min(6, parseInt(reminderMonthlyWeekdaySelect ? reminderMonthlyWeekdaySelect.value : '1', 10) || 0));
+        repeatRule = { type: 'monthly_nth_weekday', nth, weekday };
+        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+      } else if (mode === 'monthly_day') {
+        const day = Math.max(1, Math.min(31, parseInt(reminderMonthlyDayInput ? reminderMonthlyDayInput.value : '1', 10) || 1));
+        repeatRule = { type: 'monthly_day', day };
+        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+      }
+      return { at, repeatDays, repeatRule };
     }
 
     function updateNotifPermissionUI() {
@@ -3979,11 +4216,22 @@
       reminderNoteTitleLabel.textContent = `対象メモ：${title}`;
 
       if (note.reminder && note.reminder.at) {
+        const remDate = new Date(note.reminder.at);
         reminderDatetimeInput.value = toDatetimeLocalValue(note.reminder.at);
-        const isRepeat = (note.reminder.repeatDays || 0) > 0;
-        const radio = document.querySelector(`input[name="reminderRepeatMode"][value="${isRepeat ? 'repeat' : 'once'}"]`);
+        const rule = note.reminder.repeatRule;
+        let mode = 'once';
+        if (rule && ['weekly', 'monthly_nth_weekday', 'monthly_day'].includes(rule.type)) {
+          mode = rule.type;
+        } else if ((note.reminder.repeatDays || 0) > 0) {
+          mode = 'repeat';
+        }
+        const radio = document.querySelector(`input[name="reminderRepeatMode"][value="${mode}"]`);
         if (radio) radio.checked = true;
-        reminderRepeatDaysInput.value = isRepeat ? String(note.reminder.repeatDays) : '3';
+        reminderRepeatDaysInput.value = (note.reminder.repeatDays || 0) > 0 ? String(note.reminder.repeatDays) : '3';
+        if (reminderWeeklyDaySelect) reminderWeeklyDaySelect.value = String((rule && rule.type === 'weekly') ? rule.weekday : remDate.getDay());
+        if (reminderMonthlyNthSelect) reminderMonthlyNthSelect.value = String((rule && rule.type === 'monthly_nth_weekday') ? rule.nth : Math.min(4, Math.ceil(remDate.getDate() / 7)));
+        if (reminderMonthlyWeekdaySelect) reminderMonthlyWeekdaySelect.value = String((rule && rule.type === 'monthly_nth_weekday') ? rule.weekday : remDate.getDay());
+        if (reminderMonthlyDayInput) reminderMonthlyDayInput.value = String((rule && rule.type === 'monthly_day') ? rule.day : remDate.getDate());
         clearReminderBtn.classList.remove('hidden');
       } else {
         const defaultDate = new Date();
@@ -3992,6 +4240,10 @@
         const radio = document.querySelector('input[name="reminderRepeatMode"][value="once"]');
         if (radio) radio.checked = true;
         reminderRepeatDaysInput.value = '3';
+        if (reminderWeeklyDaySelect) reminderWeeklyDaySelect.value = String(defaultDate.getDay());
+        if (reminderMonthlyNthSelect) reminderMonthlyNthSelect.value = String(Math.min(4, Math.ceil(defaultDate.getDate() / 7)));
+        if (reminderMonthlyWeekdaySelect) reminderMonthlyWeekdaySelect.value = String(defaultDate.getDay());
+        if (reminderMonthlyDayInput) reminderMonthlyDayInput.value = String(defaultDate.getDate());
         clearReminderBtn.classList.add('hidden');
       }
       updateNotifPermissionUI();
@@ -4048,15 +4300,16 @@
 
         const { title, preview } = getTitleAndPreview(note.content || '');
         const repeatDays = Number(note.reminder.repeatDays) || 0;
+        const repeatRule = note.reminder.repeatRule || null;
         const firedAt = note.reminder.at;
 
-        if (repeatDays > 0) {
-          const stepMs = repeatDays * 24 * 60 * 60 * 1000;
-          let nextAt = firedAt + stepMs;
-          while (nextAt <= now) nextAt += stepMs;
-          note.reminder = { at: nextAt, repeatDays, notifiedAt: null };
+        if (isRecurringCalendarRule(repeatRule)) {
+          note.reminder = { at: firedAt, repeatDays: 0, repeatRule, notifiedAt: now };
+        } else if (repeatDays > 0) {
+          const nextAt = computeNextReminderAt(firedAt, null, repeatDays, true);
+          note.reminder = { at: nextAt, repeatDays, repeatRule: null, notifiedAt: null };
         } else {
-          note.reminder = { at: firedAt, repeatDays: 0, notifiedAt: now };
+          note.reminder = { at: firedAt, repeatDays: 0, repeatRule: null, notifiedAt: now };
         }
 
         await persistNote(note);
@@ -4068,7 +4321,7 @@
       }
     }
 
-    function downloadReminderIcs(note, at, repeatDays) {
+    function downloadReminderIcs(note, at, repeatDays, repeatRule = null) {
       const { title } = getTitleAndPreview(note.content || '');
       const cleanBody = (note.content || '').trim();
       const desc = `${cleanBody ? cleanBody + '\n\n' : ''}SimpleMemo: https://drakiti14-bit.github.io/simple-memo/`;
@@ -4087,7 +4340,13 @@
         `SUMMARY:${escapeIcsText(title)}`,
         `DESCRIPTION:${escapeIcsText(desc)}`
       ];
-      if (repeatDays > 0) {
+      if (repeatRule && repeatRule.type === 'weekly') {
+        lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${WEEKDAY_ICS[repeatRule.weekday] || 'MO'}`);
+      } else if (repeatRule && repeatRule.type === 'monthly_nth_weekday') {
+        lines.push(`RRULE:FREQ=MONTHLY;BYDAY=${repeatRule.nth}${WEEKDAY_ICS[repeatRule.weekday] || 'MO'}`);
+      } else if (repeatRule && repeatRule.type === 'monthly_day') {
+        lines.push(`RRULE:FREQ=MONTHLY;BYMONTHDAY=${repeatRule.day}`);
+      } else if (repeatDays > 0) {
         lines.push(`RRULE:FREQ=DAILY;INTERVAL=${repeatDays}`);
       }
       lines.push(
@@ -4111,6 +4370,148 @@
       document.body.removeChild(a);
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
+
+    function syncReminderDatetimePreview() {
+      const modeEl = document.querySelector('input[name="reminderRepeatMode"]:checked');
+      const mode = modeEl ? modeEl.value : 'once';
+      if (mode === 'weekly' || mode === 'monthly_nth_weekday' || mode === 'monthly_day') {
+        const vals = getReminderFormValues();
+        if (vals && vals.at) {
+          reminderDatetimeInput.value = toDatetimeLocalValue(vals.at);
+        }
+      }
+    }
+
+    document.querySelectorAll('input[name="reminderRepeatMode"]').forEach((el) => {
+      el.addEventListener('change', syncReminderDatetimePreview);
+    });
+    if (reminderWeeklyDaySelect) {
+      reminderWeeklyDaySelect.addEventListener('change', () => {
+        const r = document.querySelector('input[name="reminderRepeatMode"][value="weekly"]');
+        if (r) r.checked = true;
+        syncReminderDatetimePreview();
+      });
+    }
+    if (reminderMonthlyNthSelect) {
+      reminderMonthlyNthSelect.addEventListener('change', () => {
+        const r = document.querySelector('input[name="reminderRepeatMode"][value="monthly_nth_weekday"]');
+        if (r) r.checked = true;
+        syncReminderDatetimePreview();
+      });
+    }
+    if (reminderMonthlyWeekdaySelect) {
+      reminderMonthlyWeekdaySelect.addEventListener('change', () => {
+        const r = document.querySelector('input[name="reminderRepeatMode"][value="monthly_nth_weekday"]');
+        if (r) r.checked = true;
+        syncReminderDatetimePreview();
+      });
+    }
+    if (reminderMonthlyDayInput) {
+      reminderMonthlyDayInput.addEventListener('input', () => {
+        const r = document.querySelector('input[name="reminderRepeatMode"][value="monthly_day"]');
+        if (r) r.checked = true;
+        syncReminderDatetimePreview();
+      });
+    }
+
+
+    const recurringNoteActionModal = document.getElementById('recurringNoteActionModal');
+    const closeRecurringActionModalBtn = document.getElementById('closeRecurringActionModalBtn');
+    const cancelRecurringActionBtn = document.getElementById('cancelRecurringActionBtn');
+    const recurringActionTitleLabel = document.getElementById('recurringActionTitleLabel');
+    const recurringActionRuleLabel = document.getElementById('recurringActionRuleLabel');
+    const recurringDeleteThisOnlyBtn = document.getElementById('recurringDeleteThisOnlyBtn');
+    const recurringDeleteAllBtn = document.getElementById('recurringDeleteAllBtn');
+    let pendingRecurringActionNoteId = null;
+
+    function openRecurringNoteActionModal(noteId) {
+      const note = notes.find(n => n.id === noteId);
+      if (!note || note.trashed || !note.reminder || !isRecurringCalendarRule(note.reminder.repeatRule)) return;
+      pendingRecurringActionNoteId = note.id;
+      const { title } = getTitleAndPreview(note.content || '');
+      if (recurringActionTitleLabel) recurringActionTitleLabel.textContent = title || '無題のメモ';
+      const rlbl = formatRepeatRuleShort(note.reminder);
+      if (recurringActionRuleLabel) recurringActionRuleLabel.textContent = rlbl ? `繰り返し設定：${rlbl}` : '繰り返しリマインダー';
+      if (recurringNoteActionModal) recurringNoteActionModal.classList.remove('hidden');
+    }
+
+    function closeRecurringNoteActionModal() {
+      pendingRecurringActionNoteId = null;
+      if (recurringNoteActionModal) recurringNoteActionModal.classList.add('hidden');
+    }
+
+    if (closeRecurringActionModalBtn) closeRecurringActionModalBtn.addEventListener('click', closeRecurringNoteActionModal);
+    if (cancelRecurringActionBtn) cancelRecurringActionBtn.addEventListener('click', closeRecurringNoteActionModal);
+    if (recurringNoteActionModal) {
+      recurringNoteActionModal.addEventListener('click', (e) => {
+        if (e.target === recurringNoteActionModal) closeRecurringNoteActionModal();
+      });
+    }
+    if (recurringDeleteThisOnlyBtn) {
+      recurringDeleteThisOnlyBtn.addEventListener('click', async () => {
+        const id = pendingRecurringActionNoteId;
+        closeRecurringNoteActionModal();
+        if (id) await moveNoteToTrashById(id, { skipRecurringSpawn: false });
+      });
+    }
+    if (recurringDeleteAllBtn) {
+      recurringDeleteAllBtn.addEventListener('click', async () => {
+        const id = pendingRecurringActionNoteId;
+        closeRecurringNoteActionModal();
+        if (id) await moveNoteToTrashById(id, { skipRecurringSpawn: true });
+      });
+    }
+
+    // PC right-click on recurring reminder notes (weekly / monthly_nth_weekday / monthly_day only)
+    noteListEl.addEventListener('contextmenu', (e) => {
+      if (isSelectMode) return;
+      const btn = e.target.closest('button[data-note-id]');
+      if (!btn) return;
+      const noteId = btn.getAttribute('data-note-id');
+      const note = notes.find(n => n.id === noteId);
+      if (!note || note.trashed || !note.reminder || !isRecurringCalendarRule(note.reminder.repeatRule)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openRecurringNoteActionModal(noteId);
+    });
+
+    // iPhone / iPad / Touch long-press (500ms) on recurring reminder notes only
+    let noteLongPressTimer = null;
+    let noteLongPressStartX = 0;
+    let noteLongPressStartY = 0;
+    const cancelNoteLongPress = () => {
+      if (noteLongPressTimer) {
+        clearTimeout(noteLongPressTimer);
+        noteLongPressTimer = null;
+      }
+    };
+    noteListEl.addEventListener('touchstart', (e) => {
+      if (isSelectMode || e.touches.length !== 1) return;
+      const btn = e.target.closest('button[data-note-id]');
+      if (!btn) return;
+      const noteId = btn.getAttribute('data-note-id');
+      const note = notes.find(n => n.id === noteId);
+      if (!note || note.trashed || !note.reminder || !isRecurringCalendarRule(note.reminder.repeatRule)) return;
+      const t = e.touches[0];
+      noteLongPressStartX = t.clientX;
+      noteLongPressStartY = t.clientY;
+      cancelNoteLongPress();
+      noteLongPressTimer = setTimeout(() => {
+        noteLongPressTimer = null;
+        lastNoteLongPressAt = Date.now();
+        if (typeof closeOpenSwipeRow === 'function') closeOpenSwipeRow();
+        openRecurringNoteActionModal(noteId);
+      }, 500);
+    }, { passive: true });
+    noteListEl.addEventListener('touchmove', (e) => {
+      if (!noteLongPressTimer || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - noteLongPressStartX, t.clientY - noteLongPressStartY) > 8) {
+        cancelNoteLongPress();
+      }
+    }, { passive: true });
+    noteListEl.addEventListener('touchend', cancelNoteLongPress, { passive: true });
+    noteListEl.addEventListener('touchcancel', cancelNoteLongPress, { passive: true });
 
     reminderNoteBtn.addEventListener('click', openReminderModal);
     closeReminderModalBtn.addEventListener('click', closeReminderModal);
@@ -4137,14 +4538,15 @@
       if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch (err) {}
       }
-      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, notifiedAt: null };
+      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, repeatRule: vals.repeatRule || null, notifiedAt: null };
       await persistNote(note);
       closeReminderModal();
       renderFilters();
       renderNoteList();
       renderEditor(true);
-      showToast(vals.repeatDays > 0
-        ? `リマインダーを設定しました（${vals.repeatDays}日ごと）`
+      const rlbl = formatRepeatRuleShort(note.reminder);
+      showToast(rlbl
+        ? `リマインダーを設定しました（${rlbl}）`
         : 'リマインダーを設定しました');
     });
 
@@ -4166,7 +4568,7 @@
         showToast('日時を入力してください');
         return;
       }
-      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, notifiedAt: null };
+      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, repeatRule: vals.repeatRule || null, notifiedAt: null };
       await persistNote(note);
       renderFilters();
       renderNoteList();
@@ -4178,7 +4580,9 @@
         title,
         dueDate: toShortcutDateString(vals.at),
         notes: `${cleanBody ? cleanBody + '\n\n' : ''}SimpleMemo: https://drakiti14-bit.github.io/simple-memo/`,
-        repeatDays: vals.repeatDays
+        repeatDays: vals.repeatDays,
+        repeatRule: vals.repeatRule || null,
+        repeatLabel: formatRepeatRuleShort(note.reminder)
       });
       const shortcutName = encodeURIComponent('SimpleMemoリマインダー');
       const shortcutUrl = `shortcuts://run-shortcut?name=${shortcutName}&input=text&text=${encodeURIComponent(payload)}`;
@@ -4194,12 +4598,12 @@
         showToast('日時を入力してください');
         return;
       }
-      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, notifiedAt: null };
+      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, repeatRule: vals.repeatRule || null, notifiedAt: null };
       await persistNote(note);
       renderFilters();
       renderNoteList();
       renderEditor(true);
-      downloadReminderIcs(note, vals.at, vals.repeatDays);
+      downloadReminderIcs(note, vals.at, vals.repeatDays, vals.repeatRule || null);
       showToast('カレンダー登録ファイルを生成しました（通知あり）');
     });
 
