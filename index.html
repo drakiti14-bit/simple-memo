@@ -231,7 +231,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v42</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v43</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1068,21 +1068,37 @@
     }
 
     function getAllTags() {
-      const set = new Set();
+      const noteTags = new Set();
       notes.forEach(n => {
         if (!n.trashed && Array.isArray(n.tags)) {
-          n.tags.forEach(t => set.add(t));
+          n.tags.forEach(t => {
+            const name = String(t || '').trim();
+            if (name) noteTags.add(name);
+          });
         }
       });
       const ordered = [];
+      const seen = new Set();
       tagOrder.forEach(t => {
-        if (set.has(t)) {
-          ordered.push(t);
-          set.delete(t);
+        const name = String(t || '').trim();
+        if (name && !seen.has(name)) {
+          ordered.push(name);
+          seen.add(name);
+          noteTags.delete(name);
         }
       });
-      const remaining = Array.from(set).sort((a, b) => a.localeCompare(b, 'ja'));
+      const remaining = Array.from(noteTags).sort((a, b) => a.localeCompare(b, 'ja'));
       return [...ordered, ...remaining];
+    }
+
+    function ensureTagsPreserved(tagsList) {
+      if (!Array.isArray(tagsList) || tagsList.length === 0) return;
+      const missing = tagsList
+        .map(t => String(t || '').trim())
+        .filter(t => t && !tagOrder.includes(t));
+      if (missing.length > 0) {
+        saveTagOrder(Array.from(new Set([...getAllTags(), ...missing])), true);
+      }
     }
 
     function getFilteredNotes() {
@@ -1196,7 +1212,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v42`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v43`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1904,7 +1920,7 @@
       closeRenameTagModal();
 
       const targets = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(oldTag));
-      const mergedIntoExisting = notes.some(n => Array.isArray(n.tags) && n.tags.includes(newTag));
+      const mergedIntoExisting = tagOrder.includes(newTag) || notes.some(n => Array.isArray(n.tags) && n.tags.includes(newTag));
 
       // Capture tag order BEFORE mutating notes so the renamed tag keeps its exact position
       const prevOrdered = getAllTags();
@@ -2178,9 +2194,8 @@
       const remainingOrder = Array.from(tagReorderList.querySelectorAll('.tag-reorder-row'))
         .map(r => r.getAttribute('data-reorder-tag'))
         .filter(Boolean);
-      const nextOrder = remainingOrder.length > 0
-        ? remainingOrder
-        : tagOrder.filter(t => t !== tagName);
+      const nextOrder = remainingOrder;
+      saveTagOrder(nextOrder, false);
       await persistTagOrderCloud(nextOrder);
 
       const affectedNotes = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(tagName));
@@ -2363,6 +2378,7 @@
     async function moveNoteToTrashById(noteId) {
       const note = notes.find(n => n.id === noteId);
       if (!note || note.trashed) return;
+      ensureTagsPreserved(note.tags);
       const wasPinned = Boolean(note.pinned);
       note.trashed = true;
       note.pinned = false;
@@ -2697,6 +2713,7 @@
     async function moveSelectedNotesToTrash() {
       const targets = notes.filter(n => selectedNoteIds.has(n.id) && !n.trashed);
       if (targets.length === 0) return;
+      ensureTagsPreserved(targets.flatMap(n => Array.isArray(n.tags) ? n.tags : []));
       const now = Date.now();
       for (const n of targets) {
         n.trashed = true;
@@ -2803,6 +2820,7 @@
     deleteNoteBtn.addEventListener('click', async () => {
       const note = notes.find(n => n.id === activeNoteId);
       if (!note) return;
+      ensureTagsPreserved(note.tags);
       const wasPinned = Boolean(note.pinned);
       note.trashed = true;
       note.pinned = false;
@@ -2871,6 +2889,8 @@
       if (pendingBulkDelete) {
         pendingBulkDelete = false;
         const idsToDelete = Array.from(selectedNoteIds);
+        const delNotes = notes.filter(n => idsToDelete.includes(n.id));
+        ensureTagsPreserved(delNotes.flatMap(n => Array.isArray(n.tags) ? n.tags : []));
         if (idsToDelete.length === 0) return;
         showToast(`${idsToDelete.length}件を削除中...`);
         const chunkSize = 20;
@@ -2913,6 +2933,7 @@
         if (!Array.isArray(note.tags)) note.tags = [];
         if (!note.tags.includes(val)) {
           note.tags.push(val);
+          ensureTagsPreserved([val]);
           note.updatedAt = Date.now();
           await persistNote(note);
           renderFilters();
@@ -2929,6 +2950,7 @@
       const tag = btn.getAttribute('data-remove-tag');
       const note = notes.find(n => n.id === activeNoteId);
       if (!note || note.trashed) return;
+      ensureTagsPreserved([tag]);
       note.tags = (note.tags || []).filter(t => t !== tag);
       note.updatedAt = Date.now();
       await persistNote(note);
