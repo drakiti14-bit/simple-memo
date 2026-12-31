@@ -236,7 +236,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v47</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v48</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -266,7 +266,12 @@
         </form>
 
         <!-- View Tabs (All / Trash) & Tags -->
-        <div class="flex flex-wrap items-start content-start gap-1.5 mt-2.5 max-h-[90px] overflow-y-auto overflow-x-hidden pb-0.5 pr-0.5" id="filterBar"></div>
+        <div class="relative mt-2.5">
+          <div class="flex flex-wrap items-start content-start gap-1.5 max-h-[90px] overflow-y-auto overflow-x-hidden pb-0.5 pr-0.5" id="filterBar"></div>
+          <button id="scrollTopTagBtn" type="button" title="タグの先頭（「すべて」）へ戻る" aria-label="タグの先頭へ戻る" class="absolute right-1.5 bottom-1 z-10 w-7 h-7 rounded-full bg-emerald-500/90 hover:bg-emerald-500 active:scale-95 text-white shadow-md border border-emerald-300/50 flex items-center justify-center transition-all duration-200 opacity-0 pointer-events-none scale-90 backdrop-blur-sm">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+          </button>
+        </div>
 
         <!-- Sort & Reminder Filter Control -->
         <div class="flex items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-800/80">
@@ -755,6 +760,7 @@
     const noteListEl = document.getElementById('noteList');
     const scrollTopListBtn = document.getElementById('scrollTopListBtn');
     const filterBarEl = document.getElementById('filterBar');
+    const scrollTopTagBtn = document.getElementById('scrollTopTagBtn');
     const searchForm = document.getElementById('searchForm');
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
@@ -1198,6 +1204,7 @@
       const prevScrollTop = filterBarEl.scrollTop;
       filterBarEl.innerHTML = html;
       filterBarEl.scrollTop = prevScrollTop;
+      updateScrollTopTagBtn();
     }
 
     function updateNoteListSelection() {
@@ -1226,7 +1233,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v47`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v48`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1611,6 +1618,17 @@
       }
     }
 
+    function updateScrollTopTagBtn() {
+      if (!scrollTopTagBtn || !filterBarEl) return;
+      const shouldShow = filterBarEl.scrollTop > 12;
+      scrollTopTagBtn.classList.toggle('opacity-100', shouldShow);
+      scrollTopTagBtn.classList.toggle('pointer-events-auto', shouldShow);
+      scrollTopTagBtn.classList.toggle('scale-100', shouldShow);
+      scrollTopTagBtn.classList.toggle('opacity-0', !shouldShow);
+      scrollTopTagBtn.classList.toggle('pointer-events-none', !shouldShow);
+      scrollTopTagBtn.classList.toggle('scale-90', !shouldShow);
+    }
+
     function updateScrollTopListBtn() {
       if (!scrollTopListBtn) return;
       const isSidebarVisible = !sidebarPanel.classList.contains('hidden');
@@ -1685,6 +1703,18 @@
         } catch (err) {
           sidebarPanel.scrollTop = 0;
           noteListEl.scrollTop = 0;
+        }
+      });
+    }
+    if (filterBarEl) {
+      filterBarEl.addEventListener('scroll', updateScrollTopTagBtn, { passive: true });
+    }
+    if (scrollTopTagBtn && filterBarEl) {
+      scrollTopTagBtn.addEventListener('click', () => {
+        try {
+          filterBarEl.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+          filterBarEl.scrollTop = 0;
         }
       });
     }
@@ -1849,6 +1879,7 @@
       applySidebarWidth();
       autoResizeMobileTextarea();
       updateScrollTopListBtn();
+      updateScrollTopTagBtn();
     });
 
     // Sidebar Resizer (Desktop)
