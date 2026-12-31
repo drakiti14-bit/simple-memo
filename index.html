@@ -231,7 +231,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v38</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v39</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -261,7 +261,7 @@
         </div>
 
         <!-- View Tabs (All / Trash) & Tags -->
-        <div class="flex items-center gap-1.5 mt-2.5 overflow-x-auto pb-0.5" id="filterBar"></div>
+        <div class="flex flex-wrap items-start content-start gap-1.5 mt-2.5 max-h-[90px] overflow-y-auto overflow-x-hidden pb-0.5 pr-0.5" id="filterBar"></div>
 
         <!-- Sort & Reminder Filter Control -->
         <div class="flex items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-800/80">
@@ -1155,9 +1155,9 @@
         html += `<button type="button" data-filter="reminder" class="${chipClass(activeFilter === 'reminder')}">通知${reminderCount > 0 ? ` (${reminderCount})` : ''}</button>`;
       }
       html += `<button type="button" data-filter="trash" class="${chipClass(activeFilter === 'trash')}">ゴミ箱${trashCount > 0 ? ` (${trashCount})` : ''}</button>`;
-      const prevScrollLeft = filterBarEl.scrollLeft;
+      const prevScrollTop = filterBarEl.scrollTop;
       filterBarEl.innerHTML = html;
-      filterBarEl.scrollLeft = prevScrollLeft;
+      filterBarEl.scrollTop = prevScrollTop;
     }
 
     function updateNoteListSelection() {
@@ -1186,7 +1186,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v38`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v39`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1636,7 +1636,7 @@
         renderNoteList();
         renderEditor(true);
         try {
-          filterBarEl.scrollTo({ left: 0, behavior: 'smooth' });
+          filterBarEl.scrollTo({ top: 0, behavior: 'smooth' });
         } catch (err) {}
         showToast('タグフィルターを解除しました');
       }
