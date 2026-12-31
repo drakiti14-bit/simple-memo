@@ -231,7 +231,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v40</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v41</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -617,7 +617,7 @@
       <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 shrink-0">
         <div>
           <h2 class="text-base font-semibold text-slate-100">タグの並び替え</h2>
-          <p class="text-[11px] text-slate-400 mt-0.5">右端の「≡」を上下にドラッグして順番を入れ替えられます</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">右端の「≡」で並び替え、ゴミ箱でタグ削除できます（メモ本体は残ります）</p>
         </div>
         <button id="closeTagReorderModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-slate-800 transition">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -1186,7 +1186,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v40`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v41`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1964,8 +1964,13 @@
               <span class="text-sm font-medium text-slate-100 truncate">#${escapeHtml(t)}</span>
               <span class="text-[11px] text-slate-400 shrink-0">${cnt}件</span>
             </div>
-            <div class="tag-drag-handle flex items-center justify-center w-10 h-9 -mr-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 shrink-0" title="ドラッグして並び替え" aria-label="並び替えハンドル">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" class="tag-delete-btn flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 active:bg-rose-500/20 transition" data-delete-tag="${escapeHtml(t)}" title="このタグを削除（メモ本体は残ります）" aria-label="タグを削除">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>
+              </button>
+              <div class="tag-drag-handle flex items-center justify-center w-10 h-9 -mr-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 shrink-0" title="ドラッグして並び替え" aria-label="並び替えハンドル">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
+              </div>
             </div>
           </div>
         `;
@@ -2051,6 +2056,7 @@
 
     tagReorderList.addEventListener('pointerdown', (e) => {
       if (reorderDrag) return;
+      if (e.target.closest('.tag-delete-btn')) return;
       const row = e.target.closest('.tag-reorder-row');
       if (!row) return;
       const handle = e.target.closest('.tag-drag-handle');
@@ -2134,6 +2140,48 @@
     };
     tagReorderList.addEventListener('pointerup', finishReorderDrag);
     tagReorderList.addEventListener('pointercancel', finishReorderDrag);
+
+    tagReorderList.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.tag-delete-btn');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const tagName = btn.getAttribute('data-delete-tag');
+      if (!tagName) return;
+
+      const activeAffected = notes.filter(n => !n.trashed && Array.isArray(n.tags) && n.tags.includes(tagName)).length;
+      const msg = `タグ「#${tagName}」を削除しますか？\n（${activeAffected}件のメモからこのタグを外します。メモ本体は削除されません）`;
+      if (!window.confirm(msg)) return;
+
+      const row = btn.closest('.tag-reorder-row');
+      if (row) row.remove();
+
+      const remainingOrder = Array.from(tagReorderList.querySelectorAll('.tag-reorder-row'))
+        .map(r => r.getAttribute('data-reorder-tag'))
+        .filter(Boolean);
+      const nextOrder = remainingOrder.length > 0
+        ? remainingOrder
+        : tagOrder.filter(t => t !== tagName);
+      await persistTagOrderCloud(nextOrder);
+
+      const affectedNotes = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(tagName));
+      for (const n of affectedNotes) {
+        n.tags = n.tags.filter(t => t !== tagName);
+        await persistNote(n);
+      }
+
+      if (activeFilter === `tag:${tagName}`) {
+        activeFilter = 'all';
+      }
+      renderFilters();
+      renderNoteList();
+      renderEditor();
+      showToast(`タグ「#${tagName}」を削除しました`);
+
+      if (tagReorderList.querySelectorAll('.tag-reorder-row').length === 0) {
+        closeTagReorderModal();
+      }
+    });
 
     tagReorderBtn.addEventListener('click', openTagReorderModal);
     closeTagReorderModalBtn.addEventListener('click', closeTagReorderModal);
