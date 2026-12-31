@@ -239,7 +239,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v54</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v55</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -281,7 +281,6 @@
           <div class="flex items-center gap-1.5 shrink-0">
             <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-slate-700 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
               <option value="none">🔔 すべて</option>
-              <option value="any">🔔 あり（全件）</option>
               <option value="today">今日</option>
               <option value="today_tomorrow">今日と明日</option>
               <option value="next_3d">今日から3日</option>
@@ -1159,7 +1158,6 @@
       if (!mode || mode === 'none') return true;
       const atRaw = note && note.reminder ? note.reminder.at : null;
       if (!atRaw) return false;
-      if (mode === 'any') return true;
 
       const at = typeof atRaw === 'number' ? atRaw : Date.parse(atRaw);
       if (Number.isNaN(at)) return false;
@@ -1305,7 +1303,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v54`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v55`;
 
       const listSig = JSON.stringify({
         activeFilter,
