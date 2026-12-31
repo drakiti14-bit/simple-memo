@@ -239,7 +239,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v51</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v52</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -432,8 +432,8 @@
         </div>
       </div>
 
-      <!-- Mobile Prev / Next Note Navigation Bar (iOS / Mobile only) -->
-      <div id="mobileNoteNavBar" class="md:hidden flex items-center justify-between gap-2 px-3 pt-2 border-t border-slate-800 bg-slate-900/95 backdrop-blur-sm shrink-0">
+      <!-- Prev / Next Note Navigation Bar (iOS & PC) -->
+      <div id="mobileNoteNavBar" class="flex items-center justify-between gap-2 px-3 md:px-6 pt-2 md:py-2.5 border-t border-slate-800 bg-slate-900/95 backdrop-blur-sm shrink-0">
         <button id="mobilePrevNoteBtn" type="button" class="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 disabled:opacity-35 disabled:pointer-events-none text-slate-100 text-xs font-semibold border border-slate-700 transition">
           <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
           <span>前のメモ</span>
@@ -1259,7 +1259,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v51`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v52`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1698,6 +1698,8 @@
       if (nextIdx < 0 || nextIdx >= list.length) return;
       selectNote(list[nextIdx].id, false);
       if (editorBodyWrap) editorBodyWrap.scrollTop = 0;
+      if (noteTextarea) noteTextarea.scrollTop = 0;
+      if (markdownPreview) markdownPreview.scrollTop = 0;
       requestAnimationFrame(autoResizeMobileTextarea);
     }
 
