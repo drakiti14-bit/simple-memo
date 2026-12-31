@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v56</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v61</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -919,6 +919,8 @@
     const snCancelImportBtn = document.getElementById('snCancelImportBtn');
     const snRunImportBtn = document.getElementById('snRunImportBtn');
     let pendingStandardNotes = [];
+    let pendingImportSource = 'standard_notes';
+    let pendingRtmStats = null;
     const confirmModal = document.getElementById('confirmModal');
     const confirmModalTitle = document.getElementById('confirmModalTitle');
     const confirmModalDesc = document.getElementById('confirmModalDesc');
@@ -3652,38 +3654,173 @@
     runBackupReminderBtn.addEventListener('click', exportNotesToJson);
     runBackupReminderSnBtn.addEventListener('click', exportNotesToStandardNotes);
 
-    async function commitImportedNotes(normalized) {
+    function buildNotePayloadForFirestore(note) {
+      return {
+        content: note.content || '',
+        tags: Array.isArray(note.tags) ? [...note.tags] : [],
+        pinned: !!note.pinned,
+        trashed: !!note.trashed,
+        createdAt: note.createdAt || Date.now(),
+        updatedAt: note.updatedAt || Date.now(),
+        reminder: note.reminder ? {
+          at: Number(note.reminder.at),
+          repeatDays: Number(note.reminder.repeatDays) || 0,
+          repeatRule: note.reminder.repeatRule ? { ...note.reminder.repeatRule } : null,
+          notifiedAt: note.reminder.notifiedAt ? Number(note.reminder.notifiedAt) : null
+        } : null
+      };
+    }
+
+    function deepCloneNote(note) {
+      return JSON.parse(JSON.stringify(note));
+    }
+
+    async function rollbackRtmImportFirestore(succeededIds, prevNoteMap, prevTagOrder) {
+      let restoredCount = 0;
+      let deletedCount = 0;
+      let failedCount = 0;
+      const ids = Array.from(succeededIds);
+      const chunkSize = 20;
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize);
+        const results = await Promise.allSettled(chunk.map(async (id) => {
+          const ref = doc(db, 'users', currentUser.uid, 'notes', id);
+          if (prevNoteMap.has(id)) {
+            await setDoc(ref, buildNotePayloadForFirestore(prevNoteMap.get(id)), { merge: false });
+            return 'restored';
+          }
+          await deleteDoc(ref);
+          return 'deleted';
+        }));
+        results.forEach(r => {
+          if (r.status === 'fulfilled') {
+            if (r.value === 'restored') restoredCount++;
+            else deletedCount++;
+          } else {
+            failedCount++;
+          }
+        });
+      }
+      if (Array.isArray(prevTagOrder)) {
+        try {
+          await setDoc(doc(db, 'users', currentUser.uid, 'notes', META_DOC_ID), {
+            type: 'meta',
+            tagOrder: prevTagOrder,
+            updatedAt: Date.now()
+          }, { merge: true });
+          saveTagOrder(prevTagOrder, false);
+        } catch (e) {}
+      }
+      return { restoredCount, deletedCount, failedCount };
+    }
+
+    async function commitImportedNotes(normalized, options = {}) {
       if (!normalized || normalized.length === 0) {
         showToast('インポート対象のメモが見つかりませんでした');
         return;
       }
+      const isRtmRollback = options && options.source === 'rtm';
       closeDataModal();
       showToast(`${normalized.length}件をインポート中...`);
 
       if (isFirebaseConfigured && db && currentUser) {
+        if (!isRtmRollback) {
+          // Non-RTM imports: keep existing behavior without rollback
+          const chunkSize = 20;
+          for (let i = 0; i < normalized.length; i += chunkSize) {
+            const chunk = normalized.slice(i, i + chunkSize);
+            await Promise.all(chunk.map(item => persistNote(item)));
+          }
+          showToast(`${normalized.length}件のメモをインポートしました`);
+          return;
+        }
+
+        // RTM-only atomic import with rollback on failure
+        const prevNoteMap = new Map();
+        notes.forEach(n => {
+          if (n && n.id) prevNoteMap.set(n.id, deepCloneNote(n));
+        });
+        const prevTagOrder = Array.isArray(tagOrder) ? [...tagOrder] : null;
+        const succeededIds = new Set();
         const chunkSize = 20;
+        let importError = null;
+
         for (let i = 0; i < normalized.length; i += chunkSize) {
           const chunk = normalized.slice(i, i + chunkSize);
-          await Promise.all(chunk.map(item => persistNote(item)));
+          const results = await Promise.allSettled(chunk.map(async (item) => {
+            if (!item || !item.id || typeof item.content !== 'string') {
+              throw new Error('Invalid RTM note payload');
+            }
+            const ref = doc(db, 'users', currentUser.uid, 'notes', item.id);
+            await setDoc(ref, buildNotePayloadForFirestore(item), { merge: false });
+            return item.id;
+          }));
+
+          results.forEach(r => {
+            if (r.status === 'fulfilled') {
+              succeededIds.add(r.value);
+            } else if (!importError) {
+              importError = r.reason || new Error('Firestore write failed');
+            }
+          });
+
+          if (importError) break;
+        }
+
+        if (importError) {
+          showToast('RTMインポートに失敗しました。ロールバック中...');
+          const rb = await rollbackRtmImportFirestore(succeededIds, prevNoteMap, prevTagOrder);
+          if (rb.failedCount > 0) {
+            showToast(`RTMインポート失敗: 一部ロールバック未完了（復元${rb.restoredCount}件 / 削除${rb.deletedCount}件 / 未完了${rb.failedCount}件）`);
+          } else {
+            showToast(`RTMインポート失敗のためロールバックしました（復元${rb.restoredCount}件 / 削除${rb.deletedCount}件）`);
+          }
+          return;
         }
       } else {
-        const existingIds = new Set(notes.map(n => n.id));
-        const merged = [...notes];
-        normalized.forEach(item => {
-          if (existingIds.has(item.id)) {
-            const idx = merged.findIndex(n => n.id === item.id);
-            if (idx >= 0) merged[idx] = item;
+        const notesSnapshot = isRtmRollback ? notes.map(n => deepCloneNote(n)) : null;
+        const prevTagOrder = isRtmRollback && Array.isArray(tagOrder) ? [...tagOrder] : null;
+        const prevActiveNoteId = isRtmRollback ? activeNoteId : null;
+        try {
+          const existingIds = new Set(notes.map(n => n.id));
+          const merged = [...notes];
+          normalized.forEach(item => {
+            if (isRtmRollback && (!item || !item.id || typeof item.content !== 'string')) {
+              throw new Error('Invalid RTM note payload');
+            }
+            if (existingIds.has(item.id)) {
+              const idx = merged.findIndex(n => n.id === item.id);
+              if (idx >= 0) merged[idx] = item;
+            } else {
+              merged.push(item);
+            }
+          });
+          notes = merged;
+          if (isRtmRollback) {
+            // Throw on localStorage quota/write error so rollback executes
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
           } else {
-            merged.push(item);
+            saveLocalNotes();
           }
-        });
-        notes = merged;
-        saveLocalNotes();
-        renderFilters();
-        const visible = getFilteredNotes();
-        activeNoteId = visible.length > 0 ? visible[0].id : null;
-        renderNoteList();
-        renderEditor();
+          renderFilters();
+          const visible = getFilteredNotes();
+          activeNoteId = visible.length > 0 ? visible[0].id : null;
+          renderNoteList();
+          renderEditor();
+        } catch (err) {
+          if (isRtmRollback && notesSnapshot) {
+            notes = notesSnapshot;
+            if (Array.isArray(prevTagOrder)) saveTagOrder(prevTagOrder, false);
+            activeNoteId = prevActiveNoteId;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(notes)); } catch (e) {}
+            renderFilters();
+            renderNoteList();
+            renderEditor();
+            showToast('RTMインポートに失敗したため、取り込み前の状態にロールバックしました');
+            return;
+          }
+          throw err;
+        }
       }
       showToast(`${normalized.length}件のメモをインポートしました`);
     }
@@ -3708,8 +3845,10 @@
       snRunImportBtn.textContent = `インポート実行 (${matched.length}件)`;
     }
 
-    function openStandardNotesPicker(snNotes) {
+    function openStandardNotesPicker(snNotes, source = 'standard_notes', rtmStats = null) {
       pendingStandardNotes = snNotes;
+      pendingImportSource = source || 'standard_notes';
+      pendingRtmStats = rtmStats || null;
       const trashedCount = snNotes.filter(n => n.trashed).length;
       const activeCount = snNotes.length - trashedCount;
 
@@ -3724,7 +3863,20 @@
       });
 
       const sortedTags = Array.from(tagCounts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'ja'));
-      snImportSummary.textContent = `Standard Notes から ${activeCount}件のメモ（タグ ${sortedTags.length}種類）を読み込みました。そのまま実行すると全件タグ付きで取り込まれます。`;
+      if (pendingImportSource === 'rtm') {
+        const extra = [];
+        if (rtmStats) {
+          if (rtmStats.completedSkipped > 0) extra.push(`完了済み${rtmStats.completedSkipped}件を除外`);
+          if (rtmStats.trashedSkipped > 0) extra.push(`ゴミ箱${rtmStats.trashedSkipped}件を除外`);
+          if (rtmStats.dupSeriesMerged > 0) extra.push(`重複シリーズ${rtmStats.dupSeriesMerged}件を統合`);
+          if (rtmStats.promotedSubtasks > 0) extra.push(`親完了サブタスク${rtmStats.promotedSubtasks}件を独立化`);
+          if (rtmStats.attachmentLinked > 0) extra.push(`添付リンク${rtmStats.attachmentLinked}件を結合`);
+        }
+        const extraText = extra.length > 0 ? `（${extra.join('・')}）` : '';
+        snImportSummary.textContent = `Remember The Milk から未完了 ${activeCount}件（タグ ${sortedTags.length}種類）を読み込みました${extraText}。失敗時は自動ロールバックします。`;
+      } else {
+        snImportSummary.textContent = `Standard Notes から ${activeCount}件のメモ（タグ ${sortedTags.length}種類）を読み込みました。そのまま実行すると全件タグ付きで取り込まれます。`;
+      }
 
       let listHtml = '';
       sortedTags.forEach(([tag, cnt]) => {
@@ -3778,7 +3930,7 @@
     snCancelImportBtn.addEventListener('click', resetDataModal);
     snRunImportBtn.addEventListener('click', async () => {
       const selected = getSelectedStandardNotes();
-      await commitImportedNotes(selected);
+      await commitImportedNotes(selected, { source: pendingImportSource });
     });
 
 
@@ -3801,7 +3953,7 @@
       const dueDate = dueTs ? new Date(dueTs) : new Date();
       const s = text.toLowerCase();
 
-      // iCal RRULE format (e.g. FREQ=YEARLY;INTERVAL=3, FREQ=WEEKLY;BYDAY=MO, FREQ=MONTHLY;BYDAY=2FR)
+      // iCal RRULE format (handles arbitrary key order like INTERVAL=1;FREQ=WEEKLY)
       if (s.includes('freq=')) {
         const parts = {};
         s.split(';').forEach(p => {
@@ -3811,31 +3963,55 @@
         const freq = parts.freq || '';
         const interval = Math.max(1, parseInt(parts.interval || '1', 10) || 1);
         if (freq === 'yearly') {
-          return { repeatDays: 0, repeatRule: { type: 'yearly', years: Math.min(50, interval), month: dueDate.getMonth() + 1, day: dueDate.getDate() } };
+          const month = parts.bymonth ? Math.max(1, Math.min(12, parseInt(parts.bymonth, 10) || (dueDate.getMonth() + 1))) : (dueDate.getMonth() + 1);
+          if (parts.byday) {
+            const ym = parts.byday.match(/^([1-4])([a-z]{2})$/);
+            if (ym && ym[2] in dayMap) {
+              return {
+                repeatDays: 0,
+                repeatRule: { type: 'yearly', years: Math.min(50, interval), month, nth: Number(ym[1]), weekday: dayMap[ym[2]] }
+              };
+            }
+          }
+          const day = parts.bymonthday ? Math.max(1, Math.min(31, parseInt(parts.bymonthday, 10) || dueDate.getDate())) : dueDate.getDate();
+          return { repeatDays: 0, repeatRule: { type: 'yearly', years: Math.min(50, interval), month, day } };
         }
         if (freq === 'monthly') {
+          const months = Math.min(36, interval);
           if (parts.byday) {
             const m = parts.byday.match(/^([1-4])([a-z]{2})$/);
             if (m && m[2] in dayMap) {
-              return { repeatDays: 0, repeatRule: { type: 'monthly_nth_weekday', nth: Number(m[1]), weekday: dayMap[m[2]] } };
+              return { repeatDays: 0, repeatRule: { type: 'monthly_nth_weekday', nth: Number(m[1]), weekday: dayMap[m[2]], months } };
             }
           }
-          if (parts.bymonthday) {
-            const day = Math.max(1, Math.min(31, parseInt(parts.bymonthday, 10) || dueDate.getDate()));
-            return { repeatDays: 0, repeatRule: { type: 'monthly_day', day } };
-          }
-          return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate() } };
+          const day = parts.bymonthday
+            ? Math.max(1, Math.min(31, parseInt(parts.bymonthday, 10) || dueDate.getDate()))
+            : dueDate.getDate();
+          return { repeatDays: 0, repeatRule: { type: 'monthly_day', day, months } };
         }
         if (freq === 'weekly') {
-          const dow = (parts.byday && parts.byday in dayMap) ? dayMap[parts.byday] : dueDate.getDay();
-          return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dow, weeks: Math.min(52, interval) } };
+          if (parts.byday) {
+            const dows = Array.from(new Set(
+              parts.byday.split(',')
+                .map(x => x.trim())
+                .filter(x => x in dayMap)
+                .map(x => dayMap[x])
+            )).sort((a, b) => a - b);
+            if (dows.length > 1) {
+              return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dows[0], weekdays: dows, weeks: Math.min(52, interval) } };
+            }
+            if (dows.length === 1) {
+              return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dows[0], weeks: Math.min(52, interval) } };
+            }
+          }
+          return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dueDate.getDay(), weeks: Math.min(52, interval) } };
         }
         if (freq === 'daily') {
           return { repeatDays: Math.min(365, interval), repeatRule: null };
         }
       }
 
-      // Natural language (RTM UI export): "every 3 years", "every 4 weeks on Saturday", "every week on Monday", etc.
+      // Natural language (RTM UI export): "every 3 years", "every 4 weeks on Saturday", etc.
       let m;
       if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*years?\b/))) {
         const years = Math.max(1, Math.min(50, parseInt(m[1] || '1', 10) || 1));
@@ -3843,14 +4019,15 @@
       }
       if ((m = s.match(/^(?:every|after)\s+(?:month|1\s+month)\s+on\s+(?:the\s+)?([1-4])(?:st|nd|rd|th)\s+([a-z]+)/))) {
         if (m[2] in dayMap) {
-          return { repeatDays: 0, repeatRule: { type: 'monthly_nth_weekday', nth: Number(m[1]), weekday: dayMap[m[2]] } };
+          return { repeatDays: 0, repeatRule: { type: 'monthly_nth_weekday', nth: Number(m[1]), weekday: dayMap[m[2]], months: 1 } };
         }
       }
       if ((m = s.match(/^(?:every|after)\s+(?:month|1\s+month)\s+on\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/))) {
-        return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: Math.max(1, Math.min(31, Number(m[1]))) } };
+        return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: Math.max(1, Math.min(31, Number(m[1]))), months: 1 } };
       }
-      if ((m = s.match(/^(?:every|after)\s+(?:month|1\s+month)\b/))) {
-        return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate() } };
+      if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*months?\b/))) {
+        const months = Math.max(1, Math.min(36, parseInt(m[1] || '1', 10) || 1));
+        return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate(), months } };
       }
       if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*weeks?(?:\s+on\s+([a-z]+))?/))) {
         const n = Math.max(1, Math.min(52, parseInt(m[1] || '1', 10) || 1));
@@ -3862,7 +4039,7 @@
         return { repeatDays: n, repeatRule: null };
       }
       if ((m = s.match(/^every\s+([a-z]+)\b/)) && (m[1] in dayMap)) {
-        return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dayMap[m[1]] } };
+        return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dayMap[m[1]], weeks: 1 } };
       }
       return { repeatDays: 0, repeatRule: null };
     }
@@ -3878,6 +4055,16 @@
       const lists = Array.isArray(parsed.lists) ? parsed.lists : [];
       const rawTasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
       const rawNotes = Array.isArray(parsed.notes) ? parsed.notes : [];
+      // Only read attachment display metadata (name + link); ignore file_services tokens
+      const rawAttachments = Array.isArray(parsed.attachments) ? parsed.attachments : [];
+
+      const stats = {
+        completedSkipped: 0,
+        trashedSkipped: 0,
+        dupSeriesMerged: 0,
+        promotedSubtasks: 0,
+        attachmentLinked: 0
+      };
 
       const listNameById = new Map();
       lists.forEach(l => {
@@ -3886,6 +4073,12 @@
         if (name) listNameById.set(String(l.id), name);
       });
 
+      const taskById = new Map();
+      rawTasks.forEach(t => {
+        if (t && t.id != null) taskById.set(String(t.id), t);
+      });
+
+      // Notes linked by series_id (actual RTM export has series_id, no task_id)
       const notesByKey = new Map();
       const pushNote = (key, noteObj) => {
         if (!key) return;
@@ -3895,25 +4088,36 @@
       };
       rawNotes.forEach(nt => {
         if (!nt) return;
-        const body = String(nt.content ?? nt.body ?? nt.text ?? '').replace(/\n/g, '\n').trim();
+        const body = String(nt.content ?? nt.body ?? nt.text ?? '').replace(/\r\n/g, '\n').trim();
         if (!body) return;
         const title = String(nt.title || '').trim();
         const fullText = title && title !== body.split('\n')[0].trim() ? `${title}\n${body}` : body;
         const entry = {
           text: fullText,
-          ts: parseTs(nt.date_modified ?? nt.date_created ?? nt.modified ?? nt.created, 0)
+          ts: parseTs(nt.date_created ?? nt.date_modified ?? nt.created ?? nt.modified, 0)
         };
         if (nt.task_id != null) pushNote(nt.task_id, entry);
         if (nt.series_id != null) pushNote(nt.series_id, entry);
         if (nt.taskseries_id != null) pushNote(nt.taskseries_id, entry);
       });
 
-      // Group subtasks under their parent task
+      // Attachments linked by series_id
+      const attachmentsBySeries = new Map();
+      rawAttachments.forEach(att => {
+        if (!att || att.series_id == null) return;
+        const link = String(att.link || '').trim();
+        const name = String(att.name || '').trim();
+        if (!link && !name) return;
+        const k = String(att.series_id);
+        if (!attachmentsBySeries.has(k)) attachmentsBySeries.set(k, []);
+        attachmentsBySeries.get(k).push({ name: name || '添付ファイル', link });
+      });
+
+      // Group subtasks under their parent task (ignore trashed subtasks)
       const subtasksByParent = new Map();
       rawTasks.forEach(t => {
         if (!t) return;
-        const isDeleted = Boolean(t.date_trashed || t.date_deleted || t.deleted);
-        if (isDeleted) return;
+        if (t.date_trashed || t.date_deleted || t.deleted) return;
         const parentId = t.parent_id ?? t.parentId ?? null;
         if (parentId != null && String(parentId) !== '' && String(parentId) !== '0') {
           const pk = String(parentId);
@@ -3922,44 +4126,124 @@
         }
       });
 
-      const results = [];
-      rawTasks.forEach((t, idx) => {
+      // Filter strictly to open (incomplete, non-trashed) tasks to avoid importing 16k+ completed history
+      const candidateTopTasks = [];
+      const promotedSubtasks = [];
+      rawTasks.forEach(t => {
         if (!t) return;
-        const isDeleted = Boolean(t.date_trashed || t.date_deleted || t.deleted);
-        if (isDeleted) return;
-        // Skip subtasks as standalone memos (they are embedded into parent memo body)
+        if (t.date_trashed || t.date_deleted || t.deleted) {
+          stats.trashedSkipped++;
+          return;
+        }
+        if (t.date_completed || t.completed) {
+          stats.completedSkipped++;
+          return;
+        }
         const parentId = t.parent_id ?? t.parentId ?? null;
-        if (parentId != null && String(parentId) !== '' && String(parentId) !== '0') return;
+        if (parentId != null && String(parentId) !== '' && String(parentId) !== '0') {
+          const parentTask = taskById.get(String(parentId));
+          const parentGoneOrDone = !parentTask || Boolean(parentTask.date_completed || parentTask.completed || parentTask.date_trashed || parentTask.date_deleted);
+          if (parentGoneOrDone) {
+            promotedSubtasks.push({ task: t, parentName: parentTask ? String(parentTask.name || parentTask.title || '').trim() : '' });
+            stats.promotedSubtasks++;
+          }
+          return;
+        }
+        candidateTopTasks.push(t);
+      });
 
+      // Deduplicate open tasks sharing the same series_id: keep earliest due date (or most recently modified)
+      const chosenBySeries = new Map();
+      const noSeriesTasks = [];
+      const pickBetterOccurrence = (a, b) => {
+        const aDue = a.date_due ? parseTs(a.date_due, 0) : 0;
+        const bDue = b.date_due ? parseTs(b.date_due, 0) : 0;
+        if (aDue > 0 && bDue > 0) return aDue <= bDue ? a : b;
+        if (aDue > 0) return a;
+        if (bDue > 0) return b;
+        const aMod = parseTs(a.date_modified ?? a.date_created, 0);
+        const bMod = parseTs(b.date_modified ?? b.date_created, 0);
+        return bMod > aMod ? b : a;
+      };
+      candidateTopTasks.forEach(t => {
+        const sid = t.series_id != null && String(t.series_id) !== '' ? String(t.series_id) : null;
+        if (!sid) {
+          noSeriesTasks.push(t);
+          return;
+        }
+        if (chosenBySeries.has(sid)) {
+          stats.dupSeriesMerged++;
+          chosenBySeries.set(sid, pickBetterOccurrence(chosenBySeries.get(sid), t));
+        } else {
+          chosenBySeries.set(sid, t);
+        }
+      });
+
+      const finalEntries = [
+        ...Array.from(chosenBySeries.values()).map(task => ({ task, parentName: '' })),
+        ...noSeriesTasks.map(task => ({ task, parentName: '' })),
+        ...promotedSubtasks
+      ];
+
+      const results = [];
+      finalEntries.forEach((entry, idx) => {
+        const t = entry.task;
         const name = String(t.name || t.title || '').trim();
         if (!name) return;
 
-        const isCompleted = Boolean(t.date_completed || t.completed);
         const contentLines = [name];
 
-        // Collect task notes (inline or from top-level notes array)
-        const noteTexts = [];
+        if (entry.parentName) {
+          contentLines.push('');
+          contentLines.push(`親タスク: ${entry.parentName}`);
+        }
+
+        // Preserve task URL if not already included verbatim in name
+        const taskUrl = String(t.url || '').trim();
+        if (taskUrl && !name.includes(taskUrl)) {
+          contentLines.push('');
+          contentLines.push(taskUrl);
+        }
+
+        // Collect task notes sorted newest-first (matching RTM UI order)
+        const noteEntries = [];
         const seenNotes = new Set();
-        const addNoteText = (txt) => {
-          const c = String(txt || '').replace(/\n/g, '\n').trim();
+        const addNoteEntry = (txt, ts = 0) => {
+          const c = String(txt || '').replace(/\r\n/g, '\n').trim();
           if (!c || seenNotes.has(c)) return;
           seenNotes.add(c);
-          noteTexts.push(c);
+          noteEntries.push({ text: c, ts: Number(ts) || 0 });
         };
         if (Array.isArray(t.notes)) {
           t.notes.forEach(nt => {
-            if (typeof nt === 'string') addNoteText(nt);
-            else if (nt && typeof nt === 'object') addNoteText(nt.content ?? nt.body ?? nt.text ?? '');
+            if (typeof nt === 'string') addNoteEntry(nt, 0);
+            else if (nt && typeof nt === 'object') {
+              addNoteEntry(nt.content ?? nt.body ?? nt.text ?? '', parseTs(nt.date_created ?? nt.date_modified, 0));
+            }
           });
         }
         [t.id, t.series_id, t.taskseries_id].forEach(k => {
           if (k == null) return;
           const arr = notesByKey.get(String(k));
-          if (arr) arr.forEach(e => addNoteText(e.text));
+          if (arr) {
+            arr.slice().sort((a, b) => (b.ts || 0) - (a.ts || 0)).forEach(e => addNoteEntry(e.text, e.ts));
+          }
         });
-        if (noteTexts.length > 0) {
+        if (noteEntries.length > 0) {
           contentLines.push('');
-          noteTexts.forEach(txt => contentLines.push(txt));
+          noteEntries.forEach(e => contentLines.push(e.text));
+        }
+
+        // Collect Dropbox attachment links (display metadata only)
+        if (t.series_id != null && attachmentsBySeries.has(String(t.series_id))) {
+          const atts = attachmentsBySeries.get(String(t.series_id));
+          if (atts.length > 0) {
+            contentLines.push('');
+            atts.forEach(att => {
+              stats.attachmentLinked++;
+              contentLines.push(att.link ? `添付: ${att.name} (${att.link})` : `添付: ${att.name}`);
+            });
+          }
         }
 
         // Collect subtasks (embedded or linked via parent_id)
@@ -4034,13 +4318,14 @@
           content: contentLines.join('\n'),
           tags: Array.from(tagSet),
           pinned: false,
-          trashed: isCompleted,
+          trashed: false,
           createdAt: created,
           updatedAt: updated,
           ...(reminder ? { reminder } : {})
         });
       });
 
+      convertRtmExportToNotes.lastStats = stats;
       return results;
     }
 
@@ -4185,11 +4470,11 @@
           } else if (isRtmExportJson(parsed)) {
             const rtmNotes = convertRtmExportToNotes(parsed, parseTs, cleanId);
             if (rtmNotes.length === 0) {
-              showToast('インポート対象のタスクが見つかりませんでした');
+              showToast('インポート対象の未完了タスクが見つかりませんでした');
               importJsonInput.value = '';
               return;
             }
-            openStandardNotesPicker(rtmNotes);
+            openStandardNotesPicker(rtmNotes, 'rtm', convertRtmExportToNotes.lastStats || null);
           } else {
             throw new Error('Invalid format');
           }
@@ -4283,17 +4568,29 @@
       const rule = rem.repeatRule;
       if (rule && rule.type === 'weekly') {
         const wks = Math.max(1, Number(rule.weeks) || 1);
+        if (Array.isArray(rule.weekdays) && rule.weekdays.length > 1) {
+          const sorted = [...rule.weekdays].sort((a, b) => a - b);
+          if (sorted.length === 5 && sorted.join(',') === '1,2,3,4,5' && wks === 1) return '平日毎日';
+          const labels = sorted.map(d => WEEKDAY_JA[d] || '').filter(Boolean).join('・');
+          return wks === 1 ? `毎週${labels}` : `${wks}週ごと${labels}`;
+        }
         const dow = WEEKDAY_JA[rule.weekday] || '月';
         return wks === 1 ? `毎週${dow}` : `${wks}週ごと${dow}`;
       }
       if (rule && rule.type === 'monthly_nth_weekday') {
-        return `第${rule.nth}${WEEKDAY_JA[rule.weekday] || '月'}`;
+        const mos = Math.max(1, Number(rule.months) || 1);
+        return mos === 1 ? `第${rule.nth}${WEEKDAY_JA[rule.weekday] || '月'}` : `${mos}ヶ月ごと第${rule.nth}${WEEKDAY_JA[rule.weekday] || '月'}`;
       }
       if (rule && rule.type === 'monthly_day') {
-        return `毎月${rule.day}日`;
+        const mos = Math.max(1, Number(rule.months) || 1);
+        return mos === 1 ? `毎月${rule.day}日` : `${mos}ヶ月ごと${rule.day}日`;
       }
       if (rule && rule.type === 'yearly') {
         const yrs = Math.max(1, Number(rule.years) || 1);
+        if (rule.month && rule.nth && rule.weekday != null) {
+          const head = yrs === 1 ? '毎年' : `${yrs}年ごと`;
+          return `${head}${rule.month}月第${rule.nth}${WEEKDAY_JA[rule.weekday] || '月'}`;
+        }
         if (rule.month && rule.day) return `${yrs}年ごと(${rule.month}/${rule.day})`;
         return `${yrs}年ごと`;
       }
@@ -4375,8 +4672,20 @@
       const mi = baseDate.getMinutes();
 
       if (repeatRule && repeatRule.type === 'weekly') {
+        const stepWeeks = Math.max(1, Math.min(52, Number(repeatRule.weeks) || 1));
+        if (Array.isArray(repeatRule.weekdays) && repeatRule.weekdays.length > 1) {
+          const dows = new Set(repeatRule.weekdays.map(Number));
+          let d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mi, 0, 0);
+          for (let i = 0; i < 366; i++) {
+            if (dows.has(d.getDay()) && (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs)) {
+              return d.getTime();
+            }
+            d.setDate(d.getDate() + 1);
+          }
+          return d.getTime();
+        }
         const targetDow = Number(repeatRule.weekday);
-        const stepDays = Math.max(1, Math.min(52, Number(repeatRule.weeks) || 1)) * 7;
+        const stepDays = stepWeeks * 7;
         let d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mi, 0, 0);
         const diff = (targetDow - d.getDay() + 7) % 7;
         d.setDate(d.getDate() + diff);
@@ -4388,26 +4697,28 @@
       if (repeatRule && repeatRule.type === 'monthly_nth_weekday') {
         const nth = Math.max(1, Math.min(4, Number(repeatRule.nth) || 1));
         const weekday = Math.max(0, Math.min(6, Number(repeatRule.weekday) || 1));
+        const monthStep = Math.max(1, Math.min(36, Number(repeatRule.months) || 1));
         let y = baseDate.getFullYear();
         let m = baseDate.getMonth();
         let d = getNthWeekdayOfMonth(y, m, nth, weekday, hh, mi);
         for (let i = 0; i < 48; i++) {
           if (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs) break;
-          m += 1;
-          if (m > 11) { m = 0; y += 1; }
+          m += monthStep;
+          while (m > 11) { m -= 12; y += 1; }
           d = getNthWeekdayOfMonth(y, m, nth, weekday, hh, mi);
         }
         return d.getTime();
       }
       if (repeatRule && repeatRule.type === 'monthly_day') {
         const day = Math.max(1, Math.min(31, Number(repeatRule.day) || 1));
+        const monthStep = Math.max(1, Math.min(36, Number(repeatRule.months) || 1));
         let y = baseDate.getFullYear();
         let m = baseDate.getMonth();
         let d = getMonthlyDayDate(y, m, day, hh, mi);
         for (let i = 0; i < 48; i++) {
           if (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs) break;
-          m += 1;
-          if (m > 11) { m = 0; y += 1; }
+          m += monthStep;
+          while (m > 11) { m -= 12; y += 1; }
           d = getMonthlyDayDate(y, m, day, hh, mi);
         }
         return d.getTime();
@@ -4416,12 +4727,17 @@
         const years = Math.max(1, Math.min(50, Number(repeatRule.years) || 1));
         let y = baseDate.getFullYear();
         const m = repeatRule.month ? Math.max(0, Math.min(11, Number(repeatRule.month) - 1)) : baseDate.getMonth();
+        const useNth = Boolean(repeatRule.nth && repeatRule.weekday != null);
         const day = repeatRule.day ? Math.max(1, Math.min(31, Number(repeatRule.day))) : baseDate.getDate();
-        let d = getYearlyDate(y, m, day, hh, mi);
+        let d = useNth
+          ? getNthWeekdayOfMonth(y, m, Number(repeatRule.nth), Number(repeatRule.weekday), hh, mi)
+          : getYearlyDate(y, m, day, hh, mi);
         for (let i = 0; i < 60; i++) {
           if (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs) break;
           y += years;
-          d = getYearlyDate(y, m, day, hh, mi);
+          d = useNth
+            ? getNthWeekdayOfMonth(y, m, Number(repeatRule.nth), Number(repeatRule.weekday), hh, mi)
+            : getYearlyDate(y, m, day, hh, mi);
         }
         return d.getTime();
       }
