@@ -229,12 +229,11 @@
         <!-- View Tabs (All / Trash) & Tags -->
         <div class="flex items-center gap-1.5 mt-2.5 overflow-x-auto pb-0.5" id="filterBar"></div>
 
-        <!-- Sort Control -->
-        <div class="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-800/80">
-          <span class="text-[11px] text-slate-400 flex items-center gap-1 shrink-0">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="6" y1="12" x2="18" y2="12"></line><line x1="10" y1="18" x2="14" y2="18"></line></svg>
-            並び替え
-          </span>
+        <!-- Sort & Reminder Filter Control -->
+        <div class="flex items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-800/80">
+          <button id="reminderOnlyBtn" type="button" title="リマインダー付きメモのみ表示" aria-pressed="false" class="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-2 py-1 border border-slate-700 transition cursor-pointer shrink-0">
+            <span>🔔 あり</span>
+          </button>
           <select id="sortSelect" aria-label="メモの並び替え" class="text-[11px] font-medium bg-slate-800 text-slate-200 rounded-md px-2 py-1 border border-slate-700 focus:outline-none focus:border-brand-500 cursor-pointer">
             <option value="created_desc">入力日（新しい順）</option>
             <option value="created_asc">入力日（古い順）</option>
@@ -612,6 +611,7 @@
     let searchQuery = '';
     let activeFilter = 'all';
     let sortBy = 'created_desc';
+    let reminderOnly = false;
     let isPreview = false;
     const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     let openSwipeRow = null;
@@ -659,6 +659,7 @@
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const sortSelect = document.getElementById('sortSelect');
+    const reminderOnlyBtn = document.getElementById('reminderOnlyBtn');
     const noteCountLabel = document.getElementById('noteCountLabel');
     const newNoteBtn = document.getElementById('newNoteBtn');
     const mobileBackBtn = document.getElementById('mobileBackBtn');
@@ -1009,6 +1010,7 @@
               const targetTag = activeFilter.slice(4);
               if (!n.tags || !n.tags.includes(targetTag)) return false;
             }
+            if (reminderOnly && !(n.reminder && n.reminder.at)) return false;
           }
           if (q) {
             const inContent = (n.content || '').toLowerCase().includes(q);
@@ -1105,11 +1107,12 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v31`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v33`;
 
       const listSig = JSON.stringify({
         activeFilter,
         sortBy,
+        reminderOnly,
         isSelectMode,
         selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
         items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.notifiedAt || 0] : null])
@@ -1619,6 +1622,23 @@
       sortBy = e.target.value;
       try { localStorage.setItem(SORT_KEY, sortBy); } catch (err) {}
       renderNoteList();
+    });
+
+    reminderOnlyBtn.addEventListener('click', () => {
+      reminderOnly = !reminderOnly;
+      reminderOnlyBtn.setAttribute('aria-pressed', reminderOnly ? 'true' : 'false');
+      reminderOnlyBtn.classList.toggle('bg-amber-500/20', reminderOnly);
+      reminderOnlyBtn.classList.toggle('text-amber-300', reminderOnly);
+      reminderOnlyBtn.classList.toggle('border-amber-500/60', reminderOnly);
+      reminderOnlyBtn.classList.toggle('bg-slate-800', !reminderOnly);
+      reminderOnlyBtn.classList.toggle('text-slate-300', !reminderOnly);
+      reminderOnlyBtn.classList.toggle('border-slate-700', !reminderOnly);
+      const visible = getFilteredNotes();
+      if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
+        activeNoteId = visible.length > 0 ? visible[0].id : null;
+      }
+      renderNoteList();
+      renderEditor();
     });
 
     function applyFilterSelection(nextFilter) {
