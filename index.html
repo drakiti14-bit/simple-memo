@@ -43,6 +43,11 @@
     }
   </script>
   <style>
+    #reminderFilterSelect option,
+    #sortSelect option {
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow: hidden; background-color: #020617; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -599,8 +604,9 @@
         </label>
         <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
           <input type="radio" name="reminderRepeatMode" value="weekly" class="accent-amber-500" />
-          <span>毎週</span>
-          <select id="reminderWeeklyDaySelect" aria-label="毎週の曜日" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400">
+          <input id="reminderWeeklyIntervalInput" type="number" min="1" max="52" value="1" aria-label="何週間ごと" class="w-12 px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <span>週間ごとの</span>
+          <select id="reminderWeeklyDaySelect" aria-label="曜日" class="px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-400">
             <option value="1">月</option>
             <option value="2">火</option>
             <option value="3">水</option>
@@ -3821,13 +3827,8 @@
           return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate() } };
         }
         if (freq === 'weekly') {
-          if (interval === 1 && parts.byday && parts.byday in dayMap) {
-            return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dayMap[parts.byday] } };
-          }
-          if (interval === 1 && !parts.byday) {
-            return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dueDate.getDay() } };
-          }
-          return { repeatDays: Math.min(365, interval * 7), repeatRule: null };
+          const dow = (parts.byday && parts.byday in dayMap) ? dayMap[parts.byday] : dueDate.getDay();
+          return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dow, weeks: Math.min(52, interval) } };
         }
         if (freq === 'daily') {
           return { repeatDays: Math.min(365, interval), repeatRule: null };
@@ -3852,12 +3853,9 @@
         return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate() } };
       }
       if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*weeks?(?:\s+on\s+([a-z]+))?/))) {
-        const n = Math.max(1, parseInt(m[1] || '1', 10) || 1);
+        const n = Math.max(1, Math.min(52, parseInt(m[1] || '1', 10) || 1));
         const dow = (m[2] && m[2] in dayMap) ? dayMap[m[2]] : dueDate.getDay();
-        if (n === 1) {
-          return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dow } };
-        }
-        return { repeatDays: Math.min(365, n * 7), repeatRule: null };
+        return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dow, weeks: n } };
       }
       if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*days?\b/))) {
         const n = Math.max(1, Math.min(365, parseInt(m[1] || '1', 10) || 1));
@@ -4268,6 +4266,7 @@
     const reminderNoteTitleLabel = document.getElementById('reminderNoteTitleLabel');
     const reminderDatetimeInput = document.getElementById('reminderDatetimeInput');
     const reminderRepeatDaysInput = document.getElementById('reminderRepeatDaysInput');
+    const reminderWeeklyIntervalInput = document.getElementById('reminderWeeklyIntervalInput');
     const reminderWeeklyDaySelect = document.getElementById('reminderWeeklyDaySelect');
     const reminderMonthlyNthSelect = document.getElementById('reminderMonthlyNthSelect');
     const reminderMonthlyWeekdaySelect = document.getElementById('reminderMonthlyWeekdaySelect');
@@ -4283,7 +4282,9 @@
       if (!rem) return '';
       const rule = rem.repeatRule;
       if (rule && rule.type === 'weekly') {
-        return `毎週${WEEKDAY_JA[rule.weekday] || '月'}`;
+        const wks = Math.max(1, Number(rule.weeks) || 1);
+        const dow = WEEKDAY_JA[rule.weekday] || '月';
+        return wks === 1 ? `毎週${dow}` : `${wks}週ごと${dow}`;
       }
       if (rule && rule.type === 'monthly_nth_weekday') {
         return `第${rule.nth}${WEEKDAY_JA[rule.weekday] || '月'}`;
@@ -4375,11 +4376,12 @@
 
       if (repeatRule && repeatRule.type === 'weekly') {
         const targetDow = Number(repeatRule.weekday);
+        const stepDays = Math.max(1, Math.min(52, Number(repeatRule.weeks) || 1)) * 7;
         let d = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate(), hh, mi, 0, 0);
         const diff = (targetDow - d.getDay() + 7) % 7;
         d.setDate(d.getDate() + diff);
         while (mustBeStrictlyAfterBase ? d.getTime() <= minTs : d.getTime() < minTs) {
-          d.setDate(d.getDate() + 7);
+          d.setDate(d.getDate() + stepDays);
         }
         return d.getTime();
       }
@@ -4447,11 +4449,12 @@
     function formatShortReminderTime(ts) {
       if (!ts) return '';
       const d = new Date(ts);
-      const m = d.getMonth() + 1;
-      const day = d.getDate();
+      const yyyy = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
       const hh = String(d.getHours()).padStart(2, '0');
       const mm = String(d.getMinutes()).padStart(2, '0');
-      return `${m}/${day} ${hh}:${mm}`;
+      return `${yyyy}/${m}/${day} ${hh}:${mm}`;
     }
 
     function toDatetimeLocalValue(ts) {
@@ -4497,8 +4500,9 @@
         const rawDays = parseInt(reminderRepeatDaysInput.value, 10);
         repeatDays = Math.max(1, Math.min(365, Number.isFinite(rawDays) ? rawDays : 3));
       } else if (mode === 'weekly') {
+        const weeks = Math.max(1, Math.min(52, parseInt(reminderWeeklyIntervalInput ? reminderWeeklyIntervalInput.value : '1', 10) || 1));
         const weekday = parseInt(reminderWeeklyDaySelect ? reminderWeeklyDaySelect.value : '1', 10);
-        repeatRule = { type: 'weekly', weekday: Number.isFinite(weekday) ? weekday : 1 };
+        repeatRule = { type: 'weekly', weekday: Number.isFinite(weekday) ? weekday : 1, weeks };
         at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
       } else if (mode === 'monthly_nth_weekday') {
         const nth = Math.max(1, Math.min(4, parseInt(reminderMonthlyNthSelect ? reminderMonthlyNthSelect.value : '1', 10) || 1));
@@ -4557,6 +4561,7 @@
         const radio = document.querySelector(`input[name="reminderRepeatMode"][value="${mode}"]`);
         if (radio) radio.checked = true;
         reminderRepeatDaysInput.value = (note.reminder.repeatDays || 0) > 0 ? String(note.reminder.repeatDays) : '3';
+        if (reminderWeeklyIntervalInput) reminderWeeklyIntervalInput.value = String((rule && rule.type === 'weekly' && rule.weeks) ? rule.weeks : 1);
         if (reminderWeeklyDaySelect) reminderWeeklyDaySelect.value = String((rule && rule.type === 'weekly') ? rule.weekday : remDate.getDay());
         if (reminderMonthlyNthSelect) reminderMonthlyNthSelect.value = String((rule && rule.type === 'monthly_nth_weekday') ? rule.nth : Math.min(4, Math.ceil(remDate.getDate() / 7)));
         if (reminderMonthlyWeekdaySelect) reminderMonthlyWeekdaySelect.value = String((rule && rule.type === 'monthly_nth_weekday') ? rule.weekday : remDate.getDay());
@@ -4572,6 +4577,7 @@
         const radio = document.querySelector('input[name="reminderRepeatMode"][value="once"]');
         if (radio) radio.checked = true;
         reminderRepeatDaysInput.value = '3';
+        if (reminderWeeklyIntervalInput) reminderWeeklyIntervalInput.value = '1';
         if (reminderWeeklyDaySelect) reminderWeeklyDaySelect.value = String(defaultDate.getDay());
         if (reminderMonthlyNthSelect) reminderMonthlyNthSelect.value = String(Math.min(4, Math.ceil(defaultDate.getDate() / 7)));
         if (reminderMonthlyWeekdaySelect) reminderMonthlyWeekdaySelect.value = String(defaultDate.getDay());
@@ -4676,7 +4682,8 @@
         `DESCRIPTION:${escapeIcsText(desc)}`
       ];
       if (repeatRule && repeatRule.type === 'weekly') {
-        lines.push(`RRULE:FREQ=WEEKLY;BYDAY=${WEEKDAY_ICS[repeatRule.weekday] || 'MO'}`);
+        const wks = Math.max(1, Number(repeatRule.weeks) || 1);
+        lines.push(`RRULE:FREQ=WEEKLY${wks > 1 ? `;INTERVAL=${wks}` : ''};BYDAY=${WEEKDAY_ICS[repeatRule.weekday] || 'MO'}`);
       } else if (repeatRule && repeatRule.type === 'monthly_nth_weekday') {
         lines.push(`RRULE:FREQ=MONTHLY;BYDAY=${repeatRule.nth}${WEEKDAY_ICS[repeatRule.weekday] || 'MO'}`);
       } else if (repeatRule && repeatRule.type === 'monthly_day') {
@@ -4722,6 +4729,13 @@
     document.querySelectorAll('input[name="reminderRepeatMode"]').forEach((el) => {
       el.addEventListener('change', syncReminderDatetimePreview);
     });
+    if (reminderWeeklyIntervalInput) {
+      reminderWeeklyIntervalInput.addEventListener('input', () => {
+        const r = document.querySelector('input[name="reminderRepeatMode"][value="weekly"]');
+        if (r) r.checked = true;
+        syncReminderDatetimePreview();
+      });
+    }
     if (reminderWeeklyDaySelect) {
       reminderWeeklyDaySelect.addEventListener('change', () => {
         const r = document.querySelector('input[name="reminderRepeatMode"][value="weekly"]');
