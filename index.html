@@ -231,7 +231,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v41</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v42</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -288,9 +288,14 @@
             <button id="selectAllBtn" type="button" class="text-[11px] font-medium text-brand-100 hover:underline">すべて選択</button>
             <span id="selectedCountLabel" class="text-[11px] text-slate-400">0件選択</span>
           </div>
-          <button id="mobileBulkDeleteBtn" type="button" disabled class="md:hidden px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-semibold transition">
-            完全削除
-          </button>
+          <div class="flex items-center gap-1.5 md:hidden">
+            <button id="mobileBulkTrashBtn" type="button" disabled class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-semibold transition">
+              ゴミ箱へ
+            </button>
+            <button id="mobileBulkDeleteBtn" type="button" disabled class="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] font-semibold transition">
+              完全削除
+            </button>
+          </div>
         </div>
 
         <!-- Always-visible Empty Trash Bar (shown in Trash tab) -->
@@ -361,6 +366,9 @@
         <!-- Bulk Delete Top-Right Actions -->
         <div id="bulkHeaderActions" class="hidden items-center gap-2 shrink-0">
           <button id="cancelSelectHeaderBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">選択終了</button>
+          <button id="bulkTrashHeaderBtn" type="button" disabled class="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-sm transition">
+            選択したメモをゴミ箱へ (0件)
+          </button>
           <button id="bulkDeleteHeaderBtn" type="button" disabled class="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold shadow-sm transition">
             選択したメモを完全削除 (0件)
           </button>
@@ -790,9 +798,11 @@
     const bulkBar = document.getElementById('bulkBar');
     const selectAllBtn = document.getElementById('selectAllBtn');
     const selectedCountLabel = document.getElementById('selectedCountLabel');
+    const mobileBulkTrashBtn = document.getElementById('mobileBulkTrashBtn');
     const mobileBulkDeleteBtn = document.getElementById('mobileBulkDeleteBtn');
     const bulkHeaderActions = document.getElementById('bulkHeaderActions');
     const cancelSelectHeaderBtn = document.getElementById('cancelSelectHeaderBtn');
+    const bulkTrashHeaderBtn = document.getElementById('bulkTrashHeaderBtn');
     const bulkDeleteHeaderBtn = document.getElementById('bulkDeleteHeaderBtn');
     const emptyTrashBar = document.getElementById('emptyTrashBar');
     const emptyTrashCountLabel = document.getElementById('emptyTrashCountLabel');
@@ -1186,7 +1196,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v41`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v42`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1315,8 +1325,17 @@
       selectedCountLabel.textContent = `${count}件選択`;
       selectAllBtn.textContent = allSelected ? 'すべて解除' : 'すべて選択';
 
+      const isTrashView = activeFilter === 'trash';
+      mobileBulkTrashBtn.classList.toggle('hidden', isTrashView);
+      mobileBulkTrashBtn.disabled = count === 0;
+      mobileBulkTrashBtn.textContent = count > 0 ? `ゴミ箱へ (${count}件)` : 'ゴミ箱へ';
+
       mobileBulkDeleteBtn.disabled = count === 0;
       mobileBulkDeleteBtn.textContent = count > 0 ? `完全削除 (${count}件)` : '完全削除';
+
+      bulkTrashHeaderBtn.classList.toggle('hidden', isTrashView);
+      bulkTrashHeaderBtn.disabled = count === 0;
+      bulkTrashHeaderBtn.textContent = `選択したメモをゴミ箱へ (${count}件)`;
 
       bulkDeleteHeaderBtn.disabled = count === 0;
       bulkDeleteHeaderBtn.textContent = `選択したメモを完全削除 (${count}件)`;
@@ -2675,6 +2694,30 @@
       confirmModal.classList.remove('hidden');
     }
 
+    async function moveSelectedNotesToTrash() {
+      const targets = notes.filter(n => selectedNoteIds.has(n.id) && !n.trashed);
+      if (targets.length === 0) return;
+      const now = Date.now();
+      for (const n of targets) {
+        n.trashed = true;
+        n.pinned = false;
+        n.updatedAt = now;
+        await persistNote(n);
+      }
+      const movedCount = targets.length;
+      if (activeNoteId && targets.some(n => n.id === activeNoteId)) {
+        const remaining = getFilteredNotes();
+        activeNoteId = remaining.length > 0 ? remaining[0].id : null;
+      }
+      setSelectMode(false);
+      renderFilters();
+      renderNoteList();
+      renderEditor();
+      showToast(`${movedCount}件のメモをゴミ箱に移動しました`);
+    }
+
+    bulkTrashHeaderBtn.addEventListener('click', moveSelectedNotesToTrash);
+    mobileBulkTrashBtn.addEventListener('click', moveSelectedNotesToTrash);
     bulkDeleteHeaderBtn.addEventListener('click', openBulkDeleteConfirm);
     mobileBulkDeleteBtn.addEventListener('click', openBulkDeleteConfirm);
 
