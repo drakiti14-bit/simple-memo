@@ -280,7 +280,8 @@
         <div class="flex items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-800/80">
           <div class="flex items-center gap-1.5 shrink-0">
             <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-slate-700 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
-              <option value="none">🔔 すべて</option>
+              <option value="none">🔔 指定なし</option>
+              <option value="has_reminder">🔔 すべて</option>
               <option value="today">今日</option>
               <option value="today_tomorrow">今日と明日</option>
               <option value="next_3d">今日から3日</option>
@@ -475,7 +476,7 @@
             Standard Notes 形式で書き出す（タグ・日時付き）
           </button>
           <label class="w-full py-2.5 px-4 rounded-xl border border-slate-700 hover:bg-slate-800 text-center text-xs font-semibold cursor-pointer transition">
-            JSON / Simplenote / Standard Notes からインポート
+            JSON / Standard Notes / Remember The Milk からインポート
             <input id="importJsonInput" type="file" accept=".json,.txt,application/json,text/plain" class="hidden" />
           </label>
         </div>
@@ -636,6 +637,15 @@
           <span>毎月</span>
           <input id="reminderMonthlyDayInput" type="number" min="1" max="31" value="1" class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
           <span>日（月末のない月は末日）</span>
+        </label>
+        <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
+          <input type="radio" name="reminderRepeatMode" value="yearly" class="accent-amber-500" />
+          <input id="reminderYearlyIntervalInput" type="number" min="1" max="50" value="1" class="w-12 px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <span>年ごとの</span>
+          <input id="reminderYearlyMonthInput" type="number" min="1" max="12" value="1" class="w-11 px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <span>月</span>
+          <input id="reminderYearlyDayInput" type="number" min="1" max="31" value="1" class="w-11 px-1.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <span>日</span>
         </label>
       </div>
 
@@ -1232,6 +1242,7 @@
 
       let start = 0;
       let end = 0;
+      if (mode === 'has_reminder') return true;
       switch (mode) {
         case 'today':
           start = dayStart(0); end = dayEnd(0); break;
@@ -3764,6 +3775,277 @@
       await commitImportedNotes(selected);
     });
 
+
+    function parseRtmRepeatString(rawRepeat, dueTs) {
+      if (!rawRepeat) return { repeatDays: 0, repeatRule: null };
+      const text = typeof rawRepeat === 'string'
+        ? rawRepeat.trim()
+        : String(rawRepeat.text || rawRepeat.rule || rawRepeat.rrule || rawRepeat.$t || '').trim();
+      if (!text) return { repeatDays: 0, repeatRule: null };
+
+      const dayMap = {
+        sun: 0, sunday: 0, su: 0,
+        mon: 1, monday: 1, mo: 1,
+        tue: 2, tues: 2, tuesday: 2, tu: 2,
+        wed: 3, wednesday: 3, we: 3,
+        thu: 4, thur: 4, thurs: 4, thursday: 4, th: 4,
+        fri: 5, friday: 5, fr: 5,
+        sat: 6, saturday: 6, sa: 6
+      };
+      const dueDate = dueTs ? new Date(dueTs) : new Date();
+      const s = text.toLowerCase();
+
+      // iCal RRULE format (e.g. FREQ=YEARLY;INTERVAL=3, FREQ=WEEKLY;BYDAY=MO, FREQ=MONTHLY;BYDAY=2FR)
+      if (s.includes('freq=')) {
+        const parts = {};
+        s.split(';').forEach(p => {
+          const [k, v] = p.split('=');
+          if (k && v) parts[k.trim()] = v.trim();
+        });
+        const freq = parts.freq || '';
+        const interval = Math.max(1, parseInt(parts.interval || '1', 10) || 1);
+        if (freq === 'yearly') {
+          return { repeatDays: 0, repeatRule: { type: 'yearly', years: Math.min(50, interval), month: dueDate.getMonth() + 1, day: dueDate.getDate() } };
+        }
+        if (freq === 'monthly') {
+          if (parts.byday) {
+            const m = parts.byday.match(/^([1-4])([a-z]{2})$/);
+            if (m && m[2] in dayMap) {
+              return { repeatDays: 0, repeatRule: { type: 'monthly_nth_weekday', nth: Number(m[1]), weekday: dayMap[m[2]] } };
+            }
+          }
+          if (parts.bymonthday) {
+            const day = Math.max(1, Math.min(31, parseInt(parts.bymonthday, 10) || dueDate.getDate()));
+            return { repeatDays: 0, repeatRule: { type: 'monthly_day', day } };
+          }
+          return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate() } };
+        }
+        if (freq === 'weekly') {
+          if (interval === 1 && parts.byday && parts.byday in dayMap) {
+            return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dayMap[parts.byday] } };
+          }
+          if (interval === 1 && !parts.byday) {
+            return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dueDate.getDay() } };
+          }
+          return { repeatDays: Math.min(365, interval * 7), repeatRule: null };
+        }
+        if (freq === 'daily') {
+          return { repeatDays: Math.min(365, interval), repeatRule: null };
+        }
+      }
+
+      // Natural language (RTM UI export): "every 3 years", "every 4 weeks on Saturday", "every week on Monday", etc.
+      let m;
+      if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*years?\b/))) {
+        const years = Math.max(1, Math.min(50, parseInt(m[1] || '1', 10) || 1));
+        return { repeatDays: 0, repeatRule: { type: 'yearly', years, month: dueDate.getMonth() + 1, day: dueDate.getDate() } };
+      }
+      if ((m = s.match(/^(?:every|after)\s+(?:month|1\s+month)\s+on\s+(?:the\s+)?([1-4])(?:st|nd|rd|th)\s+([a-z]+)/))) {
+        if (m[2] in dayMap) {
+          return { repeatDays: 0, repeatRule: { type: 'monthly_nth_weekday', nth: Number(m[1]), weekday: dayMap[m[2]] } };
+        }
+      }
+      if ((m = s.match(/^(?:every|after)\s+(?:month|1\s+month)\s+on\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\b/))) {
+        return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: Math.max(1, Math.min(31, Number(m[1]))) } };
+      }
+      if ((m = s.match(/^(?:every|after)\s+(?:month|1\s+month)\b/))) {
+        return { repeatDays: 0, repeatRule: { type: 'monthly_day', day: dueDate.getDate() } };
+      }
+      if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*weeks?(?:\s+on\s+([a-z]+))?/))) {
+        const n = Math.max(1, parseInt(m[1] || '1', 10) || 1);
+        const dow = (m[2] && m[2] in dayMap) ? dayMap[m[2]] : dueDate.getDay();
+        if (n === 1) {
+          return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dow } };
+        }
+        return { repeatDays: Math.min(365, n * 7), repeatRule: null };
+      }
+      if ((m = s.match(/^(?:every|after)\s+(\d+)?\s*days?\b/))) {
+        const n = Math.max(1, Math.min(365, parseInt(m[1] || '1', 10) || 1));
+        return { repeatDays: n, repeatRule: null };
+      }
+      if ((m = s.match(/^every\s+([a-z]+)\b/)) && (m[1] in dayMap)) {
+        return { repeatDays: 0, repeatRule: { type: 'weekly', weekday: dayMap[m[1]] } };
+      }
+      return { repeatDays: 0, repeatRule: null };
+    }
+
+    function isRtmExportJson(parsed) {
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+      if (Array.isArray(parsed.items)) return false; // Standard Notes
+      if (Array.isArray(parsed.activeNotes) || Array.isArray(parsed.trashedNotes)) return false; // Simplenote
+      return Array.isArray(parsed.tasks) && (Array.isArray(parsed.lists) || Array.isArray(parsed.notes) || parsed.tasks.some(t => t && ('series_id' in t || 'date_due' in t || 'list_id' in t || 'date_completed' in t)));
+    }
+
+    function convertRtmExportToNotes(parsed, parseTs, cleanId) {
+      const lists = Array.isArray(parsed.lists) ? parsed.lists : [];
+      const rawTasks = Array.isArray(parsed.tasks) ? parsed.tasks : [];
+      const rawNotes = Array.isArray(parsed.notes) ? parsed.notes : [];
+
+      const listNameById = new Map();
+      lists.forEach(l => {
+        if (!l || l.id == null) return;
+        const name = String(l.name || '').trim();
+        if (name) listNameById.set(String(l.id), name);
+      });
+
+      const notesByKey = new Map();
+      const pushNote = (key, noteObj) => {
+        if (!key) return;
+        const k = String(key);
+        if (!notesByKey.has(k)) notesByKey.set(k, []);
+        notesByKey.get(k).push(noteObj);
+      };
+      rawNotes.forEach(nt => {
+        if (!nt) return;
+        const body = String(nt.content ?? nt.body ?? nt.text ?? '').replace(/\n/g, '\n').trim();
+        if (!body) return;
+        const title = String(nt.title || '').trim();
+        const fullText = title && title !== body.split('\n')[0].trim() ? `${title}\n${body}` : body;
+        const entry = {
+          text: fullText,
+          ts: parseTs(nt.date_modified ?? nt.date_created ?? nt.modified ?? nt.created, 0)
+        };
+        if (nt.task_id != null) pushNote(nt.task_id, entry);
+        if (nt.series_id != null) pushNote(nt.series_id, entry);
+        if (nt.taskseries_id != null) pushNote(nt.taskseries_id, entry);
+      });
+
+      // Group subtasks under their parent task
+      const subtasksByParent = new Map();
+      rawTasks.forEach(t => {
+        if (!t) return;
+        const isDeleted = Boolean(t.date_trashed || t.date_deleted || t.deleted);
+        if (isDeleted) return;
+        const parentId = t.parent_id ?? t.parentId ?? null;
+        if (parentId != null && String(parentId) !== '' && String(parentId) !== '0') {
+          const pk = String(parentId);
+          if (!subtasksByParent.has(pk)) subtasksByParent.set(pk, []);
+          subtasksByParent.get(pk).push(t);
+        }
+      });
+
+      const results = [];
+      rawTasks.forEach((t, idx) => {
+        if (!t) return;
+        const isDeleted = Boolean(t.date_trashed || t.date_deleted || t.deleted);
+        if (isDeleted) return;
+        // Skip subtasks as standalone memos (they are embedded into parent memo body)
+        const parentId = t.parent_id ?? t.parentId ?? null;
+        if (parentId != null && String(parentId) !== '' && String(parentId) !== '0') return;
+
+        const name = String(t.name || t.title || '').trim();
+        if (!name) return;
+
+        const isCompleted = Boolean(t.date_completed || t.completed);
+        const contentLines = [name];
+
+        // Collect task notes (inline or from top-level notes array)
+        const noteTexts = [];
+        const seenNotes = new Set();
+        const addNoteText = (txt) => {
+          const c = String(txt || '').replace(/\n/g, '\n').trim();
+          if (!c || seenNotes.has(c)) return;
+          seenNotes.add(c);
+          noteTexts.push(c);
+        };
+        if (Array.isArray(t.notes)) {
+          t.notes.forEach(nt => {
+            if (typeof nt === 'string') addNoteText(nt);
+            else if (nt && typeof nt === 'object') addNoteText(nt.content ?? nt.body ?? nt.text ?? '');
+          });
+        }
+        [t.id, t.series_id, t.taskseries_id].forEach(k => {
+          if (k == null) return;
+          const arr = notesByKey.get(String(k));
+          if (arr) arr.forEach(e => addNoteText(e.text));
+        });
+        if (noteTexts.length > 0) {
+          contentLines.push('');
+          noteTexts.forEach(txt => contentLines.push(txt));
+        }
+
+        // Collect subtasks (embedded or linked via parent_id)
+        const childTasks = [];
+        if (Array.isArray(t.subtasks)) childTasks.push(...t.subtasks);
+        if (t.id != null && subtasksByParent.has(String(t.id))) childTasks.push(...subtasksByParent.get(String(t.id)));
+        if (t.series_id != null && subtasksByParent.has(String(t.series_id))) childTasks.push(...subtasksByParent.get(String(t.series_id)));
+        const seenSubIds = new Set();
+        const subLines = [];
+        childTasks.forEach(st => {
+          if (!st) return;
+          const sk = st.id != null ? String(st.id) : String(st.name || st.title || '');
+          if (seenSubIds.has(sk)) return;
+          seenSubIds.add(sk);
+          const sName = String(st.name || st.title || '').trim();
+          if (!sName) return;
+          const sDone = Boolean(st.date_completed || st.completed);
+          subLines.push(`- [${sDone ? 'x' : ' '}] ${sName}`);
+        });
+        if (subLines.length > 0) {
+          contentLines.push('');
+          subLines.forEach(line => contentLines.push(line));
+        }
+
+        // Collect tags (+ non-Inbox list name)
+        const tagSet = new Set();
+        if (Array.isArray(t.tags)) {
+          t.tags.forEach(tg => {
+            const v = typeof tg === 'string' ? tg : (tg && tg.name ? tg.name : '');
+            const clean = String(v).trim().replace(/^#/, '');
+            if (clean) tagSet.add(clean);
+          });
+        }
+        const listName = t.list_id != null ? listNameById.get(String(t.list_id)) : '';
+        if (listName && listName.toLowerCase() !== 'inbox') {
+          tagSet.add(listName);
+        }
+
+        // Due date + Repeats
+        let reminder = null;
+        const rawDue = t.date_due ?? t.due ?? null;
+        let dueTs = rawDue ? parseTs(rawDue, 0) : 0;
+        const rawRepeat = t.repeat ?? t.rrule ?? t.recurrence ?? null;
+        const { repeatDays, repeatRule } = parseRtmRepeatString(rawRepeat, dueTs || Date.now());
+        const hasTime = Boolean(t.date_due_has_time || t.has_due_time);
+        if (dueTs > 0) {
+          const dd = new Date(dueTs);
+          if (!hasTime || isRecurringCalendarRule(repeatRule)) {
+            dd.setHours(18, 0, 0, 0);
+          }
+          reminder = {
+            at: dd.getTime(),
+            repeatDays: repeatDays || 0,
+            repeatRule: repeatRule || null,
+            notifiedAt: null
+          };
+        } else if (repeatRule || repeatDays > 0) {
+          reminder = {
+            at: computeNextReminderAt(getTodayAt18Ts(), repeatRule, repeatDays, false),
+            repeatDays: repeatDays || 0,
+            repeatRule: repeatRule || null,
+            notifiedAt: null
+          };
+        }
+
+        const now = Date.now();
+        const created = parseTs(t.date_created ?? t.created ?? t.added, now);
+        const updated = parseTs(t.date_modified ?? t.modified ?? t.date_completed, created);
+
+        results.push({
+          id: 'rtm-' + cleanId(t.id ?? t.series_id ?? idx, idx),
+          content: contentLines.join('\n'),
+          tags: Array.from(tagSet),
+          pinned: false,
+          trashed: isCompleted,
+          createdAt: created,
+          updatedAt: updated,
+          ...(reminder ? { reminder } : {})
+        });
+      });
+
+      return results;
+    }
+
     importJsonInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -3902,6 +4184,14 @@
               return;
             }
             openStandardNotesPicker(snNotes);
+          } else if (isRtmExportJson(parsed)) {
+            const rtmNotes = convertRtmExportToNotes(parsed, parseTs, cleanId);
+            if (rtmNotes.length === 0) {
+              showToast('インポート対象のタスクが見つかりませんでした');
+              importJsonInput.value = '';
+              return;
+            }
+            openStandardNotesPicker(rtmNotes);
           } else {
             throw new Error('Invalid format');
           }
@@ -3982,6 +4272,9 @@
     const reminderMonthlyNthSelect = document.getElementById('reminderMonthlyNthSelect');
     const reminderMonthlyWeekdaySelect = document.getElementById('reminderMonthlyWeekdaySelect');
     const reminderMonthlyDayInput = document.getElementById('reminderMonthlyDayInput');
+    const reminderYearlyIntervalInput = document.getElementById('reminderYearlyIntervalInput');
+    const reminderYearlyMonthInput = document.getElementById('reminderYearlyMonthInput');
+    const reminderYearlyDayInput = document.getElementById('reminderYearlyDayInput');
 
     const WEEKDAY_JA = ['日', '月', '火', '水', '木', '金', '土'];
     const WEEKDAY_ICS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -3997,6 +4290,11 @@
       }
       if (rule && rule.type === 'monthly_day') {
         return `毎月${rule.day}日`;
+      }
+      if (rule && rule.type === 'yearly') {
+        const yrs = Math.max(1, Number(rule.years) || 1);
+        if (rule.month && rule.day) return `${yrs}年ごと(${rule.month}/${rule.day})`;
+        return `${yrs}年ごと`;
       }
       if (rem.repeatDays > 0) {
         return `${rem.repeatDays}日`;
@@ -4017,8 +4315,19 @@
       return new Date(year, month, safeDay, hh, mi, 0, 0);
     }
 
+    function getYearlyDate(year, month, day, hh, mi) {
+      const lastDay = new Date(year, month + 1, 0).getDate();
+      const safeDay = Math.min(Math.max(1, day), lastDay);
+      return new Date(year, month, safeDay, hh, mi, 0, 0);
+    }
+
     function isRecurringCalendarRule(rule) {
-      return Boolean(rule && (rule.type === 'weekly' || rule.type === 'monthly_nth_weekday' || rule.type === 'monthly_day'));
+      return Boolean(rule && (
+        rule.type === 'weekly' ||
+        rule.type === 'monthly_nth_weekday' ||
+        rule.type === 'monthly_day' ||
+        rule.type === 'yearly'
+      ));
     }
 
     function getTodayAt18Ts() {
@@ -4098,6 +4407,19 @@
           m += 1;
           if (m > 11) { m = 0; y += 1; }
           d = getMonthlyDayDate(y, m, day, hh, mi);
+        }
+        return d.getTime();
+      }
+      if (repeatRule && repeatRule.type === 'yearly') {
+        const years = Math.max(1, Math.min(50, Number(repeatRule.years) || 1));
+        let y = baseDate.getFullYear();
+        const m = repeatRule.month ? Math.max(0, Math.min(11, Number(repeatRule.month) - 1)) : baseDate.getMonth();
+        const day = repeatRule.day ? Math.max(1, Math.min(31, Number(repeatRule.day))) : baseDate.getDate();
+        let d = getYearlyDate(y, m, day, hh, mi);
+        for (let i = 0; i < 60; i++) {
+          if (mustBeStrictlyAfterBase ? d.getTime() > minTs : d.getTime() >= minTs) break;
+          y += years;
+          d = getYearlyDate(y, m, day, hh, mi);
         }
         return d.getTime();
       }
@@ -4187,6 +4509,13 @@
         const day = Math.max(1, Math.min(31, parseInt(reminderMonthlyDayInput ? reminderMonthlyDayInput.value : '1', 10) || 1));
         repeatRule = { type: 'monthly_day', day };
         at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+      } else if (mode === 'yearly') {
+        const years = Math.max(1, Math.min(50, parseInt(reminderYearlyIntervalInput ? reminderYearlyIntervalInput.value : '1', 10) || 1));
+        const fallbackDate = new Date(at);
+        const month = Math.max(1, Math.min(12, parseInt(reminderYearlyMonthInput ? reminderYearlyMonthInput.value : String(fallbackDate.getMonth() + 1), 10) || (fallbackDate.getMonth() + 1)));
+        const day = Math.max(1, Math.min(31, parseInt(reminderYearlyDayInput ? reminderYearlyDayInput.value : String(fallbackDate.getDate()), 10) || fallbackDate.getDate()));
+        repeatRule = { type: 'yearly', years, month, day };
+        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
       }
       return { at, repeatDays, repeatRule };
     }
@@ -4220,7 +4549,7 @@
         reminderDatetimeInput.value = toDatetimeLocalValue(note.reminder.at);
         const rule = note.reminder.repeatRule;
         let mode = 'once';
-        if (rule && ['weekly', 'monthly_nth_weekday', 'monthly_day'].includes(rule.type)) {
+        if (rule && ['weekly', 'monthly_nth_weekday', 'monthly_day', 'yearly'].includes(rule.type)) {
           mode = rule.type;
         } else if ((note.reminder.repeatDays || 0) > 0) {
           mode = 'repeat';
@@ -4232,6 +4561,9 @@
         if (reminderMonthlyNthSelect) reminderMonthlyNthSelect.value = String((rule && rule.type === 'monthly_nth_weekday') ? rule.nth : Math.min(4, Math.ceil(remDate.getDate() / 7)));
         if (reminderMonthlyWeekdaySelect) reminderMonthlyWeekdaySelect.value = String((rule && rule.type === 'monthly_nth_weekday') ? rule.weekday : remDate.getDay());
         if (reminderMonthlyDayInput) reminderMonthlyDayInput.value = String((rule && rule.type === 'monthly_day') ? rule.day : remDate.getDate());
+        if (reminderYearlyIntervalInput) reminderYearlyIntervalInput.value = String((rule && rule.type === 'yearly') ? rule.years : 1);
+        if (reminderYearlyMonthInput) reminderYearlyMonthInput.value = String((rule && rule.type === 'yearly' && rule.month) ? rule.month : (remDate.getMonth() + 1));
+        if (reminderYearlyDayInput) reminderYearlyDayInput.value = String((rule && rule.type === 'yearly' && rule.day) ? rule.day : remDate.getDate());
         clearReminderBtn.classList.remove('hidden');
       } else {
         const defaultDate = new Date();
@@ -4244,6 +4576,9 @@
         if (reminderMonthlyNthSelect) reminderMonthlyNthSelect.value = String(Math.min(4, Math.ceil(defaultDate.getDate() / 7)));
         if (reminderMonthlyWeekdaySelect) reminderMonthlyWeekdaySelect.value = String(defaultDate.getDay());
         if (reminderMonthlyDayInput) reminderMonthlyDayInput.value = String(defaultDate.getDate());
+        if (reminderYearlyIntervalInput) reminderYearlyIntervalInput.value = '1';
+        if (reminderYearlyMonthInput) reminderYearlyMonthInput.value = String(defaultDate.getMonth() + 1);
+        if (reminderYearlyDayInput) reminderYearlyDayInput.value = String(defaultDate.getDate());
         clearReminderBtn.classList.add('hidden');
       }
       updateNotifPermissionUI();
@@ -4346,6 +4681,8 @@
         lines.push(`RRULE:FREQ=MONTHLY;BYDAY=${repeatRule.nth}${WEEKDAY_ICS[repeatRule.weekday] || 'MO'}`);
       } else if (repeatRule && repeatRule.type === 'monthly_day') {
         lines.push(`RRULE:FREQ=MONTHLY;BYMONTHDAY=${repeatRule.day}`);
+      } else if (repeatRule && repeatRule.type === 'yearly') {
+        lines.push(`RRULE:FREQ=YEARLY;INTERVAL=${Math.max(1, Number(repeatRule.years) || 1)}`);
       } else if (repeatDays > 0) {
         lines.push(`RRULE:FREQ=DAILY;INTERVAL=${repeatDays}`);
       }
@@ -4374,7 +4711,7 @@
     function syncReminderDatetimePreview() {
       const modeEl = document.querySelector('input[name="reminderRepeatMode"]:checked');
       const mode = modeEl ? modeEl.value : 'once';
-      if (mode === 'weekly' || mode === 'monthly_nth_weekday' || mode === 'monthly_day') {
+      if (mode === 'weekly' || mode === 'monthly_nth_weekday' || mode === 'monthly_day' || mode === 'yearly') {
         const vals = getReminderFormValues();
         if (vals && vals.at) {
           reminderDatetimeInput.value = toDatetimeLocalValue(vals.at);
@@ -4413,6 +4750,14 @@
         syncReminderDatetimePreview();
       });
     }
+    [reminderYearlyIntervalInput, reminderYearlyMonthInput, reminderYearlyDayInput].forEach((inp) => {
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        const r = document.querySelector('input[name="reminderRepeatMode"][value="yearly"]');
+        if (r) r.checked = true;
+        syncReminderDatetimePreview();
+      });
+    });
 
 
     const recurringNoteActionModal = document.getElementById('recurringNoteActionModal');
