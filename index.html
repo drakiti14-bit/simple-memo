@@ -239,7 +239,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v53</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v54</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -279,15 +279,23 @@
         <!-- Sort & Reminder Filter Control -->
         <div class="flex items-center justify-between gap-1.5 mt-2 pt-2 border-t border-slate-800/80">
           <div class="flex items-center gap-1.5 shrink-0">
-            <button id="reminderOnlyBtn" type="button" title="リマインダー付きメモのみ表示" aria-pressed="false" class="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-2 py-1 border border-slate-700 transition cursor-pointer shrink-0">
-              <span>🔔 あり</span>
-            </button>
+            <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-slate-700 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
+              <option value="none">🔔 すべて</option>
+              <option value="any">🔔 あり（全件）</option>
+              <option value="today">今日</option>
+              <option value="today_tomorrow">今日と明日</option>
+              <option value="next_3d">今日から3日</option>
+              <option value="next_7d">今日から7日</option>
+              <option value="next_weekend">次の土日</option>
+              <option value="next_next_weekend">次の次の土日</option>
+              <option value="day_8_14">8日目から14日目</option>
+            </select>
             <button id="tagReorderBtn" type="button" title="タグの並び替え画面を開く" class="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white rounded-md px-2 py-1 border border-slate-700 transition cursor-pointer shrink-0">
               <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
               <span>タグ順</span>
             </button>
           </div>
-          <select id="sortSelect" aria-label="メモの並び替え" class="text-[11px] font-medium bg-slate-800 text-slate-200 rounded-md px-2 py-1 border border-slate-700 focus:outline-none focus:border-brand-500 cursor-pointer">
+          <select id="sortSelect" aria-label="メモの並び替え" class="min-w-0 text-[11px] font-medium bg-slate-800 text-slate-200 rounded-md px-1.5 py-1 border border-slate-700 focus:outline-none focus:border-brand-500 cursor-pointer">
             <option value="created_desc">入力日（新しい順）</option>
             <option value="created_asc">入力日（古い順）</option>
             <option value="updated_desc">更新日（新しい順）</option>
@@ -733,7 +741,7 @@
     let searchQuery = '';
     let activeFilter = 'all';
     let sortBy = 'created_desc';
-    let reminderOnly = false;
+    let reminderFilter = 'none';
     let isPreview = false;
     const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isIOSDevice) { const tvb = document.getElementById('topVersionBadge'); if (tvb) tvb.classList.remove('md:hidden'); }
@@ -787,7 +795,7 @@
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const sortSelect = document.getElementById('sortSelect');
-    const reminderOnlyBtn = document.getElementById('reminderOnlyBtn');
+    const reminderFilterSelect = document.getElementById('reminderFilterSelect');
     const noteCountLabel = document.getElementById('noteCountLabel');
     const newNoteBtn = document.getElementById('newNoteBtn');
     const mobileBackBtn = document.getElementById('mobileBackBtn');
@@ -1147,6 +1155,44 @@
       }
     }
 
+    function matchesReminderFilter(note, mode) {
+      if (!mode || mode === 'none') return true;
+      const atRaw = note && note.reminder ? note.reminder.at : null;
+      if (!atRaw) return false;
+      if (mode === 'any') return true;
+
+      const at = typeof atRaw === 'number' ? atRaw : Date.parse(atRaw);
+      if (Number.isNaN(at)) return false;
+
+      const now = new Date();
+      const dayStart = (offsetDays) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, 0, 0, 0, 0).getTime();
+      const dayEnd = (offsetDays) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, 23, 59, 59, 999).getTime();
+      const dow = now.getDay(); // 0=Sun .. 6=Sat
+      const nextSatOffset = dow === 0 ? 6 : (dow === 6 ? 0 : 6 - dow);
+
+      let start = 0;
+      let end = 0;
+      switch (mode) {
+        case 'today':
+          start = dayStart(0); end = dayEnd(0); break;
+        case 'today_tomorrow':
+          start = dayStart(0); end = dayEnd(1); break;
+        case 'next_3d':
+          start = dayStart(0); end = dayEnd(2); break;
+        case 'next_7d':
+          start = dayStart(0); end = dayEnd(6); break;
+        case 'next_weekend':
+          start = dayStart(nextSatOffset); end = dayEnd(nextSatOffset + 1); break;
+        case 'next_next_weekend':
+          start = dayStart(nextSatOffset + 7); end = dayEnd(nextSatOffset + 8); break;
+        case 'day_8_14':
+          start = dayStart(7); end = dayEnd(13); break;
+        default:
+          return true;
+      }
+      return at >= start && at <= end;
+    }
+
     function getFilteredNotes() {
       const q = searchQuery.trim().toLowerCase();
       return notes
@@ -1161,7 +1207,7 @@
               const targetTag = activeFilter.slice(4);
               if (!n.tags || !n.tags.includes(targetTag)) return false;
             }
-            if (reminderOnly && !(n.reminder && n.reminder.at)) return false;
+            if (!matchesReminderFilter(n, reminderFilter)) return false;
           }
           if (q) {
             const inContent = (n.content || '').toLowerCase().includes(q);
@@ -1259,12 +1305,12 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v53`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v54`;
 
       const listSig = JSON.stringify({
         activeFilter,
         sortBy,
-        reminderOnly,
+        reminderFilter,
         isSelectMode,
         selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
         items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.notifiedAt || 0] : null])
@@ -2049,22 +2095,24 @@
       renderNoteList();
     });
 
-    reminderOnlyBtn.addEventListener('click', () => {
-      reminderOnly = !reminderOnly;
-      reminderOnlyBtn.setAttribute('aria-pressed', reminderOnly ? 'true' : 'false');
-      reminderOnlyBtn.classList.toggle('bg-amber-500/20', reminderOnly);
-      reminderOnlyBtn.classList.toggle('text-amber-300', reminderOnly);
-      reminderOnlyBtn.classList.toggle('border-amber-500/60', reminderOnly);
-      reminderOnlyBtn.classList.toggle('bg-slate-800', !reminderOnly);
-      reminderOnlyBtn.classList.toggle('text-slate-300', !reminderOnly);
-      reminderOnlyBtn.classList.toggle('border-slate-700', !reminderOnly);
-      const visible = getFilteredNotes();
-      if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
-        activeNoteId = visible.length > 0 ? visible[0].id : null;
-      }
-      renderNoteList();
-      renderEditor();
-    });
+    if (reminderFilterSelect) {
+      reminderFilterSelect.addEventListener('change', (e) => {
+        reminderFilter = e.target.value || 'none';
+        const isActive = reminderFilter !== 'none';
+        reminderFilterSelect.classList.toggle('bg-amber-500/20', isActive);
+        reminderFilterSelect.classList.toggle('text-amber-300', isActive);
+        reminderFilterSelect.classList.toggle('border-amber-500/60', isActive);
+        reminderFilterSelect.classList.toggle('bg-slate-800', !isActive);
+        reminderFilterSelect.classList.toggle('text-slate-300', !isActive);
+        reminderFilterSelect.classList.toggle('border-slate-700', !isActive);
+        const visible = getFilteredNotes();
+        if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
+          activeNoteId = visible.length > 0 ? visible[0].id : null;
+        }
+        renderNoteList();
+        renderEditor();
+      });
+    }
 
     function applyFilterSelection(nextFilter) {
       activeFilter = nextFilter;
