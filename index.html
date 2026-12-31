@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v70</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v71</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -722,9 +722,12 @@
       </div>
       <p id="renameTagMetaLabel" class="text-xs text-slate-400 mb-3"></p>
       <input id="renameTagInput" type="text" placeholder="新しいタグ名" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-brand-500 mb-4" />
-      <div class="flex items-center justify-end gap-2">
-        <button id="cancelRenameTagBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">キャンセル</button>
-        <button id="confirmRenameTagBtn" type="button" class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">変更する</button>
+      <div class="flex items-center justify-between gap-2">
+        <button id="deleteRenameTagBtn" type="button" class="px-3.5 py-2 rounded-xl bg-rose-600/90 hover:bg-rose-600 active:bg-rose-700 text-white text-xs font-semibold transition" title="このタグを削除（メモ本体は残ります）">タグを削除</button>
+        <div class="flex items-center gap-2">
+          <button id="cancelRenameTagBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">キャンセル</button>
+          <button id="confirmRenameTagBtn" type="button" class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">変更する</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1420,7 +1423,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v70`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v71`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2262,6 +2265,7 @@
     const closeRenameTagModalBtn = document.getElementById('closeRenameTagModalBtn');
     const cancelRenameTagBtn = document.getElementById('cancelRenameTagBtn');
     const confirmRenameTagBtn = document.getElementById('confirmRenameTagBtn');
+    const deleteRenameTagBtn = document.getElementById('deleteRenameTagBtn');
     const renameTagMetaLabel = document.getElementById('renameTagMetaLabel');
     const renameTagInput = document.getElementById('renameTagInput');
     let renamingTagOldName = '';
@@ -2338,9 +2342,54 @@
         : `#${oldTag} → #${newTag} に変更しました（${targets.length}件）`);
     }
 
+    async function deleteTagByName(tagName, nextOrderOverride = null) {
+      if (!tagName) return false;
+      const activeAffected = notes.filter(n => !n.trashed && Array.isArray(n.tags) && n.tags.includes(tagName)).length;
+      const msg = `タグ「#${tagName}」を削除しますか？\n（${activeAffected}件のメモからこのタグを外します。メモ本体は削除されません）`;
+      if (!window.confirm(msg)) return false;
+
+      const nextOrder = Array.isArray(nextOrderOverride)
+        ? nextOrderOverride
+        : getAllTags().filter(t => t !== tagName);
+      saveTagOrder(nextOrder, false);
+      await persistTagOrderCloud(nextOrder);
+
+      const affectedNotes = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(tagName));
+      if (affectedNotes.length > 0) {
+        const chunkSize = 20;
+        for (let i = 0; i < affectedNotes.length; i += chunkSize) {
+          const chunk = affectedNotes.slice(i, i + chunkSize);
+          chunk.forEach(n => {
+            n.tags = n.tags.filter(t => t !== tagName);
+            n.updatedAt = Date.now();
+          });
+          await Promise.all(chunk.map(n => persistNote(n)));
+        }
+      }
+
+      if (activeFilter === `tag:${tagName}`) {
+        activeFilter = 'all';
+      }
+      lastFilterSig = '';
+      lastListSig = '';
+      renderFilters();
+      renderNoteList();
+      renderEditor(true);
+      showToast(`タグ「#${tagName}」を削除しました`);
+      return true;
+    }
+
+    async function executeDeleteTagFromRenameModal() {
+      const oldTag = renamingTagOldName;
+      if (!oldTag) return;
+      const deleted = await deleteTagByName(oldTag);
+      if (deleted) closeRenameTagModal();
+    }
+
     closeRenameTagModalBtn.addEventListener('click', closeRenameTagModal);
     cancelRenameTagBtn.addEventListener('click', closeRenameTagModal);
     confirmRenameTagBtn.addEventListener('click', executeRenameTag);
+    if (deleteRenameTagBtn) deleteRenameTagBtn.addEventListener('click', executeDeleteTagFromRenameModal);
     renameTagModal.addEventListener('click', (e) => {
       if (e.target === renameTagModal) closeRenameTagModal();
     });
@@ -2565,33 +2614,13 @@
       const tagName = btn.getAttribute('data-delete-tag');
       if (!tagName) return;
 
-      const activeAffected = notes.filter(n => !n.trashed && Array.isArray(n.tags) && n.tags.includes(tagName)).length;
-      const msg = `タグ「#${tagName}」を削除しますか？\n（${activeAffected}件のメモからこのタグを外します。メモ本体は削除されません）`;
-      if (!window.confirm(msg)) return;
-
       const row = btn.closest('.tag-reorder-row');
-      if (row) row.remove();
-
       const remainingOrder = Array.from(tagReorderList.querySelectorAll('.tag-reorder-row'))
         .map(r => r.getAttribute('data-reorder-tag'))
-        .filter(Boolean);
-      const nextOrder = remainingOrder;
-      saveTagOrder(nextOrder, false);
-      await persistTagOrderCloud(nextOrder);
-
-      const affectedNotes = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(tagName));
-      for (const n of affectedNotes) {
-        n.tags = n.tags.filter(t => t !== tagName);
-        await persistNote(n);
-      }
-
-      if (activeFilter === `tag:${tagName}`) {
-        activeFilter = 'all';
-      }
-      renderFilters();
-      renderNoteList();
-      renderEditor();
-      showToast(`タグ「#${tagName}」を削除しました`);
+        .filter(t => t && t !== tagName);
+      const deleted = await deleteTagByName(tagName, remainingOrder);
+      if (!deleted) return;
+      if (row) row.remove();
 
       if (tagReorderList.querySelectorAll('.tag-reorder-row').length === 0) {
         closeTagReorderModal();
