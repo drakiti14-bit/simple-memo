@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v63</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v65</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -729,7 +729,7 @@
   <div id="recurringNoteActionModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
       <div class="flex items-center justify-between mb-2">
-        <h2 class="text-base font-semibold text-slate-100">繰り返しメモの削除</h2>
+        <h2 id="recurringActionModalTitle" class="text-base font-semibold text-slate-100">繰り返しメモの削除</h2>
         <button id="closeRecurringActionModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-200">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
@@ -737,6 +737,7 @@
       <p id="recurringActionTitleLabel" class="text-xs text-slate-300 font-medium truncate mb-1"></p>
       <p id="recurringActionRuleLabel" class="text-[11px] text-amber-300 mb-4"></p>
       <div class="flex flex-col gap-2">
+        <button id="recurringEditReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-brand-500/90 hover:bg-brand-500 text-white text-xs font-semibold transition">リマインダー設定を編集</button>
         <button id="recurringDeleteThisOnlyBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold transition">このメモだけ削除（次回分を自動作成）</button>
         <button id="recurringDeleteAllBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-xs font-bold transition">繰り返しも含めて削除</button>
         <button id="cancelRecurringActionBtn" type="button" class="w-full py-2 px-4 rounded-xl border border-slate-700 text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 text-xs font-medium transition">キャンセル</button>
@@ -1394,7 +1395,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v63`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v65`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -4452,11 +4453,13 @@
           if (!hasTime || isRecurringCalendarRule(repeatRule)) {
             dd.setHours(18, 0, 0, 0);
           }
+          const remAt = dd.getTime();
           reminder = {
-            at: dd.getTime(),
+            at: remAt,
             repeatDays: repeatDays || 0,
             repeatRule: repeatRule || null,
-            notifiedAt: null
+            // Prevent notification flood for tasks already overdue at import time
+            notifiedAt: remAt <= Date.now() ? Date.now() : null
           };
         } else if (repeatRule || repeatDays > 0) {
           reminder = {
@@ -5105,34 +5108,57 @@
       reminderAlertBar.classList.remove('hidden');
     }
 
+    let isCheckingDueReminders = false;
+    const notifiedReminderKeys = new Set();
+
     async function checkDueReminders() {
+      if (isCheckingDueReminders) return;
       if (!notes || notes.length === 0) return;
-      const now = Date.now();
-      for (const note of notes) {
-        if (note.trashed || !note.reminder || !note.reminder.at) continue;
-        if (note.reminder.notifiedAt) continue;
-        if (note.reminder.at > now) continue;
+      isCheckingDueReminders = true;
+      let changed = false;
+      try {
+        const now = Date.now();
+        const dueNotes = notes.filter(note => {
+          if (!note || note.trashed || !note.reminder || !note.reminder.at) return false;
+          if (note.reminder.notifiedAt) return false;
+          if (note.reminder.at > now) return false;
+          const remKey = `${note.id}::${Number(note.reminder.at)}`;
+          return !notifiedReminderKeys.has(remKey);
+        });
 
-        const { title, preview } = getTitleAndPreview(note.content || '');
-        const repeatDays = Number(note.reminder.repeatDays) || 0;
-        const repeatRule = note.reminder.repeatRule || null;
-        const firedAt = note.reminder.at;
+        for (const note of dueNotes) {
+          const firedAt = Number(note.reminder.at);
+          const remKey = `${note.id}::${firedAt}`;
+          if (notifiedReminderKeys.has(remKey)) continue;
+          // Mark synchronously before any await so concurrent onSnapshot cannot re-fire
+          notifiedReminderKeys.add(remKey);
 
-        if (isRecurringCalendarRule(repeatRule)) {
-          note.reminder = { at: firedAt, repeatDays: 0, repeatRule, notifiedAt: now };
-        } else if (repeatDays > 0) {
-          const nextAt = computeNextReminderAt(firedAt, null, repeatDays, true);
-          note.reminder = { at: nextAt, repeatDays, repeatRule: null, notifiedAt: null };
-        } else {
-          note.reminder = { at: firedAt, repeatDays: 0, repeatRule: null, notifiedAt: now };
+          const { title, preview } = getTitleAndPreview(note.content || '');
+          const repeatDays = Number(note.reminder.repeatDays) || 0;
+          const repeatRule = note.reminder.repeatRule || null;
+
+          if (isRecurringCalendarRule(repeatRule)) {
+            note.reminder = { at: firedAt, repeatDays: 0, repeatRule, notifiedAt: now };
+          } else if (repeatDays > 0) {
+            const nextAt = computeNextReminderAt(firedAt, null, repeatDays, true);
+            note.reminder = { at: nextAt, repeatDays, repeatRule: null, notifiedAt: null };
+          } else {
+            note.reminder = { at: firedAt, repeatDays: 0, repeatRule: null, notifiedAt: now };
+          }
+
+          changed = true;
+          await persistNote(note);
+          showSystemNotification(`🔔 ${title}`, preview === '本文なし' ? 'SimpleMemoのリマインダー時刻です' : preview);
+          showReminderAlertBanner(note, repeatDays);
         }
 
-        await persistNote(note);
-        showSystemNotification(`🔔 ${title}`, preview === '本文なし' ? 'SimpleMemoのリマインダー時刻です' : preview);
-        showReminderAlertBanner(note, repeatDays);
-        renderFilters();
-        renderNoteList();
-        if (activeNoteId === note.id) renderEditor(true);
+        if (changed) {
+          renderFilters();
+          renderNoteList();
+          if (activeNoteId && dueNotes.some(n => n.id === activeNoteId)) renderEditor(true);
+        }
+      } finally {
+        isCheckingDueReminders = false;
       }
     }
 
@@ -5251,20 +5277,49 @@
     const recurringNoteActionModal = document.getElementById('recurringNoteActionModal');
     const closeRecurringActionModalBtn = document.getElementById('closeRecurringActionModalBtn');
     const cancelRecurringActionBtn = document.getElementById('cancelRecurringActionBtn');
+    const recurringActionModalTitle = document.getElementById('recurringActionModalTitle');
     const recurringActionTitleLabel = document.getElementById('recurringActionTitleLabel');
     const recurringActionRuleLabel = document.getElementById('recurringActionRuleLabel');
+    const recurringEditReminderBtn = document.getElementById('recurringEditReminderBtn');
     const recurringDeleteThisOnlyBtn = document.getElementById('recurringDeleteThisOnlyBtn');
     const recurringDeleteAllBtn = document.getElementById('recurringDeleteAllBtn');
     let pendingRecurringActionNoteId = null;
 
+    function formatReminderActionDateTime(ts) {
+      const d = new Date(Number(ts) || Date.now());
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
     function openRecurringNoteActionModal(noteId) {
       const note = notes.find(n => n.id === noteId);
-      if (!note || note.trashed || !note.reminder || !isRecurringCalendarRule(note.reminder.repeatRule)) return;
+      if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
       pendingRecurringActionNoteId = note.id;
+      const isCalRecurring = isRecurringCalendarRule(note.reminder.repeatRule);
       const { title } = getTitleAndPreview(note.content || '');
+      if (recurringActionModalTitle) {
+        recurringActionModalTitle.textContent = isCalRecurring ? '繰り返しメモの削除' : 'リマインダーメモの操作';
+      }
       if (recurringActionTitleLabel) recurringActionTitleLabel.textContent = title || '無題のメモ';
       const rlbl = formatRepeatRuleShort(note.reminder);
-      if (recurringActionRuleLabel) recurringActionRuleLabel.textContent = rlbl ? `繰り返し設定：${rlbl}` : '繰り返しリマインダー';
+      if (recurringActionRuleLabel) {
+        if (isCalRecurring) {
+          recurringActionRuleLabel.textContent = rlbl ? `繰り返し設定：${rlbl}` : '繰り返しリマインダー';
+        } else {
+          const dt = formatReminderActionDateTime(note.reminder.at);
+          recurringActionRuleLabel.textContent = rlbl
+            ? `リマインダー：${dt}（${rlbl}ごと）`
+            : `リマインダー：${dt}`;
+        }
+      }
+      if (recurringDeleteThisOnlyBtn) {
+        recurringDeleteThisOnlyBtn.textContent = isCalRecurring
+          ? 'このメモだけ削除（次回分を自動作成）'
+          : 'このメモを削除';
+      }
+      if (recurringDeleteAllBtn) {
+        recurringDeleteAllBtn.classList.toggle('hidden', !isCalRecurring);
+      }
       if (recurringNoteActionModal) recurringNoteActionModal.classList.remove('hidden');
     }
 
@@ -5278,6 +5333,17 @@
     if (recurringNoteActionModal) {
       recurringNoteActionModal.addEventListener('click', (e) => {
         if (e.target === recurringNoteActionModal) closeRecurringNoteActionModal();
+      });
+    }
+    if (recurringEditReminderBtn) {
+      recurringEditReminderBtn.addEventListener('click', () => {
+        const id = pendingRecurringActionNoteId;
+        closeRecurringNoteActionModal();
+        if (!id) return;
+        activeNoteId = id;
+        renderNoteList();
+        renderEditor();
+        openReminderModal();
       });
     }
     if (recurringDeleteThisOnlyBtn) {
@@ -5295,20 +5361,20 @@
       });
     }
 
-    // PC right-click on recurring reminder notes (weekly / monthly_nth_weekday / monthly_day only)
+    // PC right-click on any reminder note (recurring or one-time)
     noteListEl.addEventListener('contextmenu', (e) => {
       if (isSelectMode) return;
       const btn = e.target.closest('button[data-note-id]');
       if (!btn) return;
       const noteId = btn.getAttribute('data-note-id');
       const note = notes.find(n => n.id === noteId);
-      if (!note || note.trashed || !note.reminder || !isRecurringCalendarRule(note.reminder.repeatRule)) return;
+      if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
       e.preventDefault();
       e.stopPropagation();
       openRecurringNoteActionModal(noteId);
     });
 
-    // iPhone / iPad / Touch long-press (500ms) on recurring reminder notes only
+    // iPhone / iPad / Touch long-press (500ms) on any reminder note (recurring or one-time)
     let noteLongPressTimer = null;
     let noteLongPressStartX = 0;
     let noteLongPressStartY = 0;
@@ -5324,7 +5390,7 @@
       if (!btn) return;
       const noteId = btn.getAttribute('data-note-id');
       const note = notes.find(n => n.id === noteId);
-      if (!note || note.trashed || !note.reminder || !isRecurringCalendarRule(note.reminder.repeatRule)) return;
+      if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
       const t = e.touches[0];
       noteLongPressStartX = t.clientX;
       noteLongPressStartY = t.clientY;
