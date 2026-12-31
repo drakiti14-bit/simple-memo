@@ -231,7 +231,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v39</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v40</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -323,11 +323,11 @@
       <!-- Editor Toolbar -->
       <header id="editorToolbar" class="flex items-center justify-between px-3 sm:px-5 py-2.5 border-b border-slate-800 bg-slate-950 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
-          <button id="mobileBackBtn" type="button" class="md:hidden flex items-center gap-1 px-2 py-1.5 -ml-1 rounded-lg text-slate-300 hover:bg-slate-800 text-xs font-medium">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          <button id="mobileBackBtn" type="button" class="md:hidden shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 active:scale-95 text-white text-xs font-semibold shadow-sm transition">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
             <span>一覧</span>
           </button>
-          <span id="saveStatus" class="text-xs text-slate-400 truncate">保存済み</span>
+          <span id="saveStatus" class="hidden sm:inline text-xs text-slate-400 truncate">保存済み</span>
         </div>
 
         <div id="editorActions" class="flex items-center gap-1 shrink-0">
@@ -1186,7 +1186,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v39`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v40`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1596,6 +1596,111 @@
     // Event listeners
     newNoteBtn.addEventListener('click', createNewNote);
     mobileBackBtn.addEventListener('click', () => showMobileEditor(false));
+
+    // Mobile left-edge right-swipe to return to note list
+    (() => {
+      let edgeTracking = false;
+      let edgeSwiping = false;
+      let edgeStartX = 0;
+      let edgeStartY = 0;
+      let edgeStartTime = 0;
+      let edgeLastDx = 0;
+      let edgeAnimating = false;
+
+      const isAnyModalOpen = () => {
+        const ids = ['dataModal', 'confirmModal', 'backupReminderModal', 'reminderModal', 'renameTagModal', 'tagReorderModal', 'iosLinkSheet'];
+        return ids.some(id => {
+          const el = document.getElementById(id);
+          return el && !el.classList.contains('hidden');
+        });
+      };
+
+      const resetEdgeStyle = () => {
+        editorPanel.style.transition = '';
+        editorPanel.style.transform = '';
+        editorPanel.style.willChange = '';
+        editorPanel.style.boxShadow = '';
+      };
+
+      editorPanel.addEventListener('touchstart', (e) => {
+        if (edgeAnimating || window.innerWidth >= 768 || editorPanel.classList.contains('hidden')) return;
+        if (e.touches.length !== 1 || isAnyModalOpen()) return;
+        const t = e.touches[0];
+        if (t.clientX > 44) return;
+        edgeTracking = true;
+        edgeSwiping = false;
+        edgeStartX = t.clientX;
+        edgeStartY = t.clientY;
+        edgeStartTime = Date.now();
+        edgeLastDx = 0;
+      }, { passive: true });
+
+      editorPanel.addEventListener('touchmove', (e) => {
+        if (!edgeTracking || e.touches.length !== 1) return;
+        const t = e.touches[0];
+        const dx = t.clientX - edgeStartX;
+        const dy = t.clientY - edgeStartY;
+
+        if (!edgeSwiping) {
+          if (Math.abs(dy) > 14 && Math.abs(dy) > Math.abs(dx)) {
+            edgeTracking = false;
+            return;
+          }
+          if (dx < -10) {
+            edgeTracking = false;
+            return;
+          }
+          if (dx > 12 && dx > Math.abs(dy) * 1.35) {
+            edgeSwiping = true;
+            if (document.activeElement && typeof document.activeElement.blur === 'function') {
+              document.activeElement.blur();
+            }
+            editorPanel.style.transition = 'none';
+            editorPanel.style.willChange = 'transform';
+            editorPanel.style.boxShadow = '-8px 0 28px rgba(0, 0, 0, 0.55)';
+          } else {
+            return;
+          }
+        }
+
+        e.preventDefault();
+        edgeLastDx = Math.max(0, dx);
+        editorPanel.style.transform = `translateX(${edgeLastDx}px)`;
+      }, { passive: false });
+
+      const finishEdgeSwipe = () => {
+        if (!edgeTracking) return;
+        const wasSwiping = edgeSwiping;
+        const dx = edgeLastDx;
+        const elapsed = Math.max(1, Date.now() - edgeStartTime);
+        edgeTracking = false;
+        edgeSwiping = false;
+        if (!wasSwiping) return;
+
+        const velocity = dx / elapsed;
+        const shouldGoBack = dx >= 75 || (velocity >= 0.45 && dx >= 40);
+        edgeAnimating = true;
+        if (shouldGoBack) {
+          editorPanel.style.transition = 'transform 180ms cubic-bezier(0.2, 0.85, 0.25, 1)';
+          editorPanel.style.transform = 'translateX(100%)';
+          setTimeout(() => {
+            resetEdgeStyle();
+            showMobileEditor(false);
+            edgeAnimating = false;
+          }, 185);
+        } else {
+          editorPanel.style.transition = 'transform 180ms ease-out';
+          editorPanel.style.transform = 'translateX(0)';
+          setTimeout(() => {
+            resetEdgeStyle();
+            edgeAnimating = false;
+          }, 185);
+        }
+      };
+
+      editorPanel.addEventListener('touchend', finishEdgeSwipe, { passive: true });
+      editorPanel.addEventListener('touchcancel', finishEdgeSwipe, { passive: true });
+    })();
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
