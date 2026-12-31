@@ -104,6 +104,9 @@
         -webkit-user-select: none;
         user-select: none;
       }
+      #scrollTopListBtn {
+        bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+      }
     }
     .swipe-row {
       position: relative;
@@ -220,7 +223,7 @@
   <div id="app" class="flex h-full w-full overflow-hidden">
 
     <!-- Sidebar (Note List & Search) -->
-    <aside id="sidebarPanel" class="flex flex-col w-full md:w-80 shrink-0 border-r border-slate-800 bg-slate-900/80 h-full">
+    <aside id="sidebarPanel" class="relative flex flex-col w-full md:w-80 shrink-0 border-r border-slate-800 bg-slate-900/80 h-full">
       <!-- Top Bar -->
       <div id="sidebarTopBar" class="flex items-center justify-between px-3.5 py-3 border-b border-slate-800 bg-slate-900 shrink-0">
         <div class="flex items-center gap-2 min-w-0">
@@ -231,7 +234,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v43</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v44</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -318,6 +321,11 @@
           <span id="syncModeLabel">ローカル保存</span>
         </span>
       </div>
+
+      <!-- Scroll to Top Button (Note List) -->
+      <button id="scrollTopListBtn" type="button" title="一覧の一番上へ戻る" aria-label="一覧の一番上へ戻る" class="fixed md:absolute right-4 md:right-3 md:bottom-11 z-30 w-10 h-10 rounded-full bg-brand-500/90 hover:bg-brand-500 active:scale-95 text-white shadow-lg border border-blue-400/40 flex items-center justify-center transition-all duration-200 opacity-0 pointer-events-none translate-y-2 backdrop-blur-sm">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>
+      </button>
     </aside>
 
     <!-- Desktop Sidebar Width Resizer -->
@@ -742,6 +750,7 @@
     const sidebarResizer = document.getElementById('sidebarResizer');
     const editorPanel = document.getElementById('editorPanel');
     const noteListEl = document.getElementById('noteList');
+    const scrollTopListBtn = document.getElementById('scrollTopListBtn');
     const filterBarEl = document.getElementById('filterBar');
     const searchInput = document.getElementById('searchInput');
     const clearSearchBtn = document.getElementById('clearSearchBtn');
@@ -1212,7 +1221,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v43`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v44`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1226,6 +1235,7 @@
       if (listSig === lastListSig && noteListEl.children.length > 0) {
         if (!isSelectMode) updateNoteListSelection();
         updateBulkUI();
+        updateScrollTopListBtn();
         return;
       }
       lastListSig = listSig;
@@ -1312,6 +1322,7 @@
       noteListEl.innerHTML = nextHtml;
       noteListEl.scrollTop = prevScrollTop;
       updateBulkUI();
+      updateScrollTopListBtn();
     }
 
     function updateInfoStrip(note) {
@@ -1582,6 +1593,19 @@
       }
     }
 
+    function updateScrollTopListBtn() {
+      if (!scrollTopListBtn) return;
+      const isSidebarVisible = !sidebarPanel.classList.contains('hidden');
+      const scrollTop = window.innerWidth < 768 ? sidebarPanel.scrollTop : noteListEl.scrollTop;
+      const shouldShow = isSidebarVisible && scrollTop > 180;
+      scrollTopListBtn.classList.toggle('opacity-100', shouldShow);
+      scrollTopListBtn.classList.toggle('pointer-events-auto', shouldShow);
+      scrollTopListBtn.classList.toggle('translate-y-0', shouldShow);
+      scrollTopListBtn.classList.toggle('opacity-0', !shouldShow);
+      scrollTopListBtn.classList.toggle('pointer-events-none', !shouldShow);
+      scrollTopListBtn.classList.toggle('translate-y-2', !shouldShow);
+    }
+
     function showMobileEditor(show) {
       if (window.innerWidth < 768) {
         sidebarPanel.classList.toggle('hidden', show);
@@ -1596,6 +1620,7 @@
         editorPanel.classList.remove('hidden');
         editorPanel.classList.add('flex');
       }
+      updateScrollTopListBtn();
     }
 
     function selectNote(id, openMobile = true) {
@@ -1631,6 +1656,20 @@
     // Event listeners
     newNoteBtn.addEventListener('click', createNewNote);
     mobileBackBtn.addEventListener('click', () => showMobileEditor(false));
+
+    sidebarPanel.addEventListener('scroll', updateScrollTopListBtn, { passive: true });
+    noteListEl.addEventListener('scroll', updateScrollTopListBtn, { passive: true });
+    if (scrollTopListBtn) {
+      scrollTopListBtn.addEventListener('click', () => {
+        try {
+          sidebarPanel.scrollTo({ top: 0, behavior: 'smooth' });
+          noteListEl.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+          sidebarPanel.scrollTop = 0;
+          noteListEl.scrollTop = 0;
+        }
+      });
+    }
 
     // Mobile left-edge right-swipe to return to note list
     (() => {
@@ -1790,6 +1829,7 @@
       }
       applySidebarWidth();
       autoResizeMobileTextarea();
+      updateScrollTopListBtn();
     });
 
     // Sidebar Resizer (Desktop)
