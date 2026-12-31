@@ -96,8 +96,13 @@
         overflow: visible;
         min-height: calc(100dvh - 130px);
       }
-      #searchInput, #tagInput, #reminderDatetimeInput, #reminderRepeatDaysInput {
+      #searchInput, #tagInput, #reminderDatetimeInput, #reminderRepeatDaysInput, #renameTagInput {
         font-size: 16px;
+      }
+      #filterBar button[data-tag-name] {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
       }
     }
     .swipe-row {
@@ -549,6 +554,24 @@
           <button id="reminderAlertSnoozeBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-200 hover:bg-amber-500/30 text-[11px] font-medium transition">3日後に再通知</button>
           <button id="reminderAlertDoneBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium transition">終了</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Tag Modal -->
+  <div id="renameTagModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold text-slate-100">タグの名前を変更</h2>
+        <button id="closeRenameTagModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-200">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <p id="renameTagMetaLabel" class="text-xs text-slate-400 mb-3"></p>
+      <input id="renameTagInput" type="text" placeholder="新しいタグ名" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-brand-500 mb-4" />
+      <div class="flex items-center justify-end gap-2">
+        <button id="cancelRenameTagBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">キャンセル</button>
+        <button id="confirmRenameTagBtn" type="button" class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold transition">変更する</button>
       </div>
     </div>
   </div>
@@ -1107,7 +1130,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v33`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v34`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1528,6 +1551,10 @@
         reminderModal.classList.add('hidden');
         return;
       }
+      if (renameTagModal && !renameTagModal.classList.contains('hidden')) {
+        closeRenameTagModal();
+        return;
+      }
       if (!confirmModal.classList.contains('hidden')) {
         pendingBulkDelete = false;
         pendingEmptyTrash = false;
@@ -1650,11 +1677,151 @@
       renderEditor();
     }
 
+    const renameTagModal = document.getElementById('renameTagModal');
+    const closeRenameTagModalBtn = document.getElementById('closeRenameTagModalBtn');
+    const cancelRenameTagBtn = document.getElementById('cancelRenameTagBtn');
+    const confirmRenameTagBtn = document.getElementById('confirmRenameTagBtn');
+    const renameTagMetaLabel = document.getElementById('renameTagMetaLabel');
+    const renameTagInput = document.getElementById('renameTagInput');
+    let renamingTagOldName = '';
+    let lastTagLongPressAt = 0;
+
+    function openRenameTagModal(tagName) {
+      if (!tagName) return;
+      renamingTagOldName = tagName;
+      const count = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(tagName)).length;
+      const existsText = count > 0 ? `（${count}件のメモに適用中）` : '';
+      renameTagMetaLabel.textContent = `現在のタグ：#${tagName} ${existsText}`;
+      renameTagInput.value = tagName;
+      renameTagModal.classList.remove('hidden');
+      setTimeout(() => {
+        renameTagInput.focus();
+        renameTagInput.select();
+      }, 40);
+    }
+
+    function closeRenameTagModal() {
+      renameTagModal.classList.add('hidden');
+      renamingTagOldName = '';
+    }
+
+    async function executeRenameTag() {
+      const oldTag = renamingTagOldName;
+      const newTag = (renameTagInput.value || '').trim().replace(/^#+/, '').trim();
+      if (!oldTag) return;
+      if (!newTag) {
+        showToast('タグ名を入力してください');
+        return;
+      }
+      if (newTag === oldTag) {
+        closeRenameTagModal();
+        return;
+      }
+      closeRenameTagModal();
+
+      const targets = notes.filter(n => Array.isArray(n.tags) && n.tags.includes(oldTag));
+      const mergedIntoExisting = notes.some(n => Array.isArray(n.tags) && n.tags.includes(newTag));
+
+      targets.forEach(n => {
+        const replaced = n.tags.map(t => (t === oldTag ? newTag : t));
+        n.tags = Array.from(new Set(replaced));
+        n.updatedAt = Date.now();
+      });
+
+      // Preserve tag position in tagOrder (and deduplicate if merged)
+      const currentOrdered = getAllTags();
+      const mappedOrder = currentOrdered.map(t => (t === oldTag ? newTag : t));
+      const nextOrder = Array.from(new Set(mappedOrder));
+      saveTagOrder(nextOrder, true);
+
+      if (activeFilter === `tag:${oldTag}`) {
+        activeFilter = `tag:${newTag}`;
+      }
+
+      if (targets.length > 0) {
+        const chunkSize = 20;
+        for (let i = 0; i < targets.length; i += chunkSize) {
+          const chunk = targets.slice(i, i + chunkSize);
+          await Promise.all(chunk.map(n => persistNote(n)));
+        }
+      }
+
+      lastFilterSig = '';
+      lastListSig = '';
+      renderFilters();
+      renderNoteList();
+      renderEditor(true);
+      showToast(mergedIntoExisting
+        ? `#${oldTag} を #${newTag} に統合しました（${targets.length}件）`
+        : `#${oldTag} → #${newTag} に変更しました（${targets.length}件）`);
+    }
+
+    closeRenameTagModalBtn.addEventListener('click', closeRenameTagModal);
+    cancelRenameTagBtn.addEventListener('click', closeRenameTagModal);
+    confirmRenameTagBtn.addEventListener('click', executeRenameTag);
+    renameTagModal.addEventListener('click', (e) => {
+      if (e.target === renameTagModal) closeRenameTagModal();
+    });
+    renameTagInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        executeRenameTag();
+      }
+    });
+
     filterBarEl.addEventListener('click', (e) => {
+      if (Date.now() - lastTagLongPressAt < 450) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const btn = e.target.closest('button[data-filter]');
       if (!btn) return;
       applyFilterSelection(btn.getAttribute('data-filter'));
     });
+
+    // PC right-click to rename tag
+    filterBarEl.addEventListener('contextmenu', (e) => {
+      const btn = e.target.closest('button[data-tag-name]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openRenameTagModal(btn.getAttribute('data-tag-name'));
+    });
+
+    // iPhone / iPad / Touch long-press (500ms) to rename tag
+    let tagLongPressTimer = null;
+    let tagLongPressStartX = 0;
+    let tagLongPressStartY = 0;
+    const cancelTagLongPress = () => {
+      if (tagLongPressTimer) {
+        clearTimeout(tagLongPressTimer);
+        tagLongPressTimer = null;
+      }
+    };
+    filterBarEl.addEventListener('touchstart', (e) => {
+      const btn = e.target.closest('button[data-tag-name]');
+      if (!btn || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      tagLongPressStartX = t.clientX;
+      tagLongPressStartY = t.clientY;
+      const tagName = btn.getAttribute('data-tag-name');
+      cancelTagLongPress();
+      tagLongPressTimer = setTimeout(() => {
+        tagLongPressTimer = null;
+        lastTagLongPressAt = Date.now();
+        openRenameTagModal(tagName);
+      }, 500);
+    }, { passive: true });
+    filterBarEl.addEventListener('touchmove', (e) => {
+      if (!tagLongPressTimer || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (Math.hypot(t.clientX - tagLongPressStartX, t.clientY - tagLongPressStartY) > 8) {
+        cancelTagLongPress();
+      }
+    }, { passive: true });
+    filterBarEl.addEventListener('touchend', cancelTagLongPress, { passive: true });
+    filterBarEl.addEventListener('touchcancel', cancelTagLongPress, { passive: true });
 
     function clearTagDragIndicators() {
       filterBarEl.querySelectorAll('button[data-tag-name]').forEach(el => {
