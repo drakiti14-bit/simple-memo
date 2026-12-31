@@ -96,7 +96,7 @@
         overflow: visible;
         min-height: calc(100dvh - 130px);
       }
-      #searchInput, #tagInput {
+      #searchInput, #tagInput, #reminderDatetimeInput, #reminderRepeatDaysInput {
         font-size: 16px;
       }
     }
@@ -295,6 +295,9 @@
           <button id="pinNoteBtn" type="button" title="ピン留め" class="p-2 rounded-lg text-slate-400 hover:text-brand-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
           </button>
+          <button id="reminderNoteBtn" type="button" title="リマインダー設定" class="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          </button>
           <button id="previewToggleBtn" type="button" title="Markdownプレビュー切替" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">
             プレビュー
           </button>
@@ -467,6 +470,77 @@
         <a id="iosOpenChromeBtn" href="#" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-emerald-400 text-sm font-semibold text-center transition">Chromeで開く</a>
         <button id="iosCopyLinkBtn" type="button" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-slate-200 text-sm font-medium transition">URLをコピー</button>
         <button id="iosCloseLinkSheetBtn" type="button" class="w-full py-2.5 mt-1 rounded-xl bg-slate-950/60 hover:bg-slate-800 text-slate-400 text-sm font-medium transition">キャンセル</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reminder Modal -->
+  <div id="reminderModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          </span>
+          <h2 class="text-base font-semibold text-slate-100">リマインダー設定</h2>
+        </div>
+        <button id="closeReminderModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-200">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+
+      <p id="reminderNoteTitleLabel" class="text-xs text-slate-400 truncate mb-3"></p>
+
+      <label class="block text-xs font-medium text-slate-300 mb-1">日時（年・月・日・時刻）</label>
+      <input id="reminderDatetimeInput" type="datetime-local" style="color-scheme: dark;" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-400 mb-3" />
+
+      <label class="block text-xs font-medium text-slate-300 mb-1.5">リマインド後の動作</label>
+      <div class="space-y-2 mb-3">
+        <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+          <input type="radio" name="reminderRepeatMode" value="once" checked class="accent-amber-500" />
+          <span>1回のみ（そのまま終わり）</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+          <input type="radio" name="reminderRepeatMode" value="repeat" class="accent-amber-500" />
+          <span>繰り返し：</span>
+          <input id="reminderRepeatDaysInput" type="number" min="1" max="365" value="3" class="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
+          <span>日後に再通知</span>
+        </label>
+      </div>
+
+      <div id="reminderNotifStatusRow" class="mb-4 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+        <span id="reminderNotifStatusText" class="text-[11px] text-slate-400 leading-snug"></span>
+        <button id="requestNotifPermBtn" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-semibold transition">通知を許可</button>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button id="saveReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-950 text-xs font-bold transition">リマインダーを保存</button>
+        <button id="addCalendarReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+          <span>iPhone標準カレンダーに登録（通知あり）</span>
+        </button>
+        <button id="clearReminderBtn" type="button" class="hidden w-full py-2 px-4 rounded-xl border border-rose-500/50 text-rose-300 hover:bg-rose-950/50 text-xs font-medium transition">リマインダーを解除</button>
+      </div>
+      <p class="text-[10px] text-slate-500 leading-relaxed mt-3">
+        ※iPhoneを閉じている間に確実に通知を受け取るには、上の「iPhone標準カレンダーに登録」をタップして予定を追加してください（通知オン・繰り返し設定込みで開きます）。
+      </p>
+    </div>
+  </div>
+
+  <!-- In-app Reminder Alert Banner -->
+  <div id="reminderAlertBar" style="bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));" class="hidden fixed left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-slate-900 border border-amber-500/70 rounded-2xl p-3.5 shadow-2xl">
+    <div class="flex items-start gap-2.5">
+      <span class="mt-0.5 w-7 h-7 rounded-lg bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+      </span>
+      <div class="min-w-0 flex-1">
+        <p class="text-[11px] font-semibold text-amber-300">リマインダー</p>
+        <p id="reminderAlertTitle" class="text-sm font-semibold text-slate-100 truncate mt-0.5"></p>
+        <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
+          <button id="reminderAlertOpenBtn" type="button" class="px-2.5 py-1 rounded-lg bg-brand-500 hover:bg-brand-600 text-white text-[11px] font-semibold transition">メモを開く</button>
+          <button id="reminderAlertSnoozeBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-200 hover:bg-amber-500/30 text-[11px] font-medium transition">3日後に再通知</button>
+          <button id="reminderAlertDoneBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium transition">終了</button>
+        </div>
       </div>
     </div>
   </div>
@@ -810,7 +884,12 @@
             pinned: !!note.pinned,
             trashed: !!note.trashed,
             createdAt: note.createdAt || Date.now(),
-            updatedAt: note.updatedAt || Date.now()
+            updatedAt: note.updatedAt || Date.now(),
+            reminder: note.reminder ? {
+              at: Number(note.reminder.at),
+              repeatDays: Number(note.reminder.repeatDays) || 0,
+              notifiedAt: note.reminder.notifiedAt ? Number(note.reminder.notifiedAt) : null
+            } : null
           }, { merge: true });
         } catch (err) {
           showToast('クラウド保存に失敗しました');
@@ -915,7 +994,9 @@
             if (!n.trashed) return false;
           } else {
             if (n.trashed) return false;
-            if (activeFilter.startsWith('tag:')) {
+            if (activeFilter === 'reminder') {
+              if (!n.reminder || !n.reminder.at) return false;
+            } else if (activeFilter.startsWith('tag:')) {
               const targetTag = activeFilter.slice(4);
               if (!n.tags || !n.tags.includes(targetTag)) return false;
             }
@@ -961,7 +1042,8 @@
     function renderFilters() {
       const tags = getAllTags();
       const trashCount = notes.filter(n => n.trashed).length;
-      const sig = JSON.stringify({ tags, trashCount });
+      const reminderCount = notes.filter(n => !n.trashed && n.reminder && n.reminder.at).length;
+      const sig = JSON.stringify({ tags, trashCount, reminderCount });
 
       if (sig === lastFilterSig && filterBarEl.children.length > 0) {
         updateFilterSelection();
@@ -979,6 +1061,9 @@
         const key = `tag:${tag}`;
         html += `<button type="button" draggable="true" data-tag-name="${escapeHtml(tag)}" data-filter="${escapeHtml(key)}" title="クリックで絞り込み／ドラッグで順番を入れ替え" class="${chipClass(activeFilter === key)} cursor-pointer">#${escapeHtml(tag)}</button>`;
       });
+      if (reminderCount > 0 || activeFilter === 'reminder') {
+        html += `<button type="button" data-filter="reminder" class="${chipClass(activeFilter === 'reminder')}">通知${reminderCount > 0 ? ` (${reminderCount})` : ''}</button>`;
+      }
       html += `<button type="button" data-filter="trash" class="${chipClass(activeFilter === 'trash')}">ゴミ箱${trashCount > 0 ? ` (${trashCount})` : ''}</button>`;
       const prevScrollLeft = filterBarEl.scrollLeft;
       filterBarEl.innerHTML = html;
@@ -1011,14 +1096,14 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v29`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v30`;
 
       const listSig = JSON.stringify({
         activeFilter,
         sortBy,
         isSelectMode,
         selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
-        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140)])
+        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.notifiedAt || 0] : null])
       });
 
       if (listSig === lastListSig && noteListEl.children.length > 0) {
@@ -1043,6 +1128,9 @@
         const isSelected = isSelectMode ? isChecked : (n.id === activeNoteId);
         const pinIcon = n.pinned && !n.trashed
           ? `<svg class="w-3 h-3 text-brand-500 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/></svg>`
+          : '';
+        const reminderBadge = (!n.trashed && n.reminder && n.reminder.at)
+          ? `<span class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded ${n.reminder.notifiedAt ? 'bg-slate-700/70 text-slate-400' : 'bg-amber-500/20 text-amber-300'} shrink-0" title="リマインダー: ${escapeHtml(formatTime(n.reminder.at))}">🔔${escapeHtml(formatShortReminderTime(n.reminder.at))}${n.reminder.repeatDays > 0 ? ` ↻${n.reminder.repeatDays}日` : ''}</span>`
           : '';
         const tagBadges = (n.tags || []).slice(0, 3).map(t => {
           const isTagActive = activeFilter === `tag:${t}`;
@@ -1073,7 +1161,7 @@
               </div>
               <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(preview)}</p>
               <div class="flex items-center justify-between gap-2 mt-1.5">
-                <div class="flex flex-wrap gap-1 min-w-0">${tagBadges}</div>
+                <div class="flex flex-wrap items-center gap-1 min-w-0">${reminderBadge}${tagBadges}</div>
                 <span class="text-[10px] text-slate-400 shrink-0">${dateText}</span>
               </div>
             </div>
@@ -1325,6 +1413,13 @@
 
       pinNoteBtn.classList.toggle('text-brand-100', !!note.pinned);
       pinNoteBtn.classList.toggle('bg-brand-700/30', !!note.pinned);
+      const hasRem = !!(note.reminder && note.reminder.at && !note.reminder.notifiedAt);
+      const hasAnyRem = !!(note.reminder && note.reminder.at);
+      if (reminderNoteBtn) {
+        reminderNoteBtn.classList.toggle('text-amber-300', hasRem);
+        reminderNoteBtn.classList.toggle('bg-amber-500/20', hasRem);
+        reminderNoteBtn.classList.toggle('text-slate-300', hasAnyRem && !hasRem);
+      }
 
       if (isPreview) {
         noteTextarea.classList.add('hidden');
@@ -1415,6 +1510,10 @@
       if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
       if (!backupReminderModal.classList.contains('hidden')) {
         backupReminderModal.classList.add('hidden');
+        return;
+      }
+      if (reminderModal && !reminderModal.classList.contains('hidden')) {
+        reminderModal.classList.add('hidden');
         return;
       }
       if (!confirmModal.classList.contains('hidden')) {
@@ -2693,7 +2792,12 @@
             pinned: !!d.pinned,
             trashed: !!d.trashed,
             createdAt: d.createdAt || d.updatedAt || Date.now(),
-            updatedAt: d.updatedAt || Date.now()
+            updatedAt: d.updatedAt || Date.now(),
+            reminder: (d.reminder && d.reminder.at) ? {
+              at: Number(d.reminder.at),
+              repeatDays: Number(d.reminder.repeatDays) || 0,
+              notifiedAt: d.reminder.notifiedAt ? Number(d.reminder.notifiedAt) : null
+            } : null
           });
         });
 
@@ -2716,10 +2820,337 @@
         renderNoteList();
         renderEditor(Boolean(dirtyNoteId && dirtyNoteId === activeNoteId));
         maybePromptWindowsBackup();
+        checkDueReminders();
       }, () => {
         showToast('同期エラーが発生しました。ルール設定を確認してください');
       });
     }
+
+    // --- Reminder & iPhone Calendar (.ics) Engine ---
+    const reminderNoteBtn = document.getElementById('reminderNoteBtn');
+    const reminderModal = document.getElementById('reminderModal');
+    const closeReminderModalBtn = document.getElementById('closeReminderModalBtn');
+    const reminderNoteTitleLabel = document.getElementById('reminderNoteTitleLabel');
+    const reminderDatetimeInput = document.getElementById('reminderDatetimeInput');
+    const reminderRepeatDaysInput = document.getElementById('reminderRepeatDaysInput');
+    const reminderNotifStatusText = document.getElementById('reminderNotifStatusText');
+    const requestNotifPermBtn = document.getElementById('requestNotifPermBtn');
+    const saveReminderBtn = document.getElementById('saveReminderBtn');
+    const addCalendarReminderBtn = document.getElementById('addCalendarReminderBtn');
+    const clearReminderBtn = document.getElementById('clearReminderBtn');
+    const reminderAlertBar = document.getElementById('reminderAlertBar');
+    const reminderAlertTitle = document.getElementById('reminderAlertTitle');
+    const reminderAlertOpenBtn = document.getElementById('reminderAlertOpenBtn');
+    const reminderAlertSnoozeBtn = document.getElementById('reminderAlertSnoozeBtn');
+    const reminderAlertDoneBtn = document.getElementById('reminderAlertDoneBtn');
+    let alertNoteId = null;
+
+    function formatShortReminderTime(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      const m = d.getMonth() + 1;
+      const day = d.getDate();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${m}/${day} ${hh}:${mm}`;
+    }
+
+    function toDatetimeLocalValue(ts) {
+      const d = new Date(ts);
+      const yyyy = d.getFullYear();
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${yyyy}-${mo}-${dd}T${hh}:${mi}`;
+    }
+
+    function toIcsUtcString(ts) {
+      const d = new Date(ts);
+      const yyyy = d.getUTCFullYear();
+      const mo = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mi = String(d.getUTCMinutes()).padStart(2, '0');
+      const ss = String(d.getUTCSeconds()).padStart(2, '0');
+      return `${yyyy}${mo}${dd}T${hh}${mi}${ss}Z`;
+    }
+
+    function escapeIcsText(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\r?\n/g, '\\n');
+    }
+
+    function getReminderFormValues() {
+      const val = reminderDatetimeInput.value;
+      if (!val) return null;
+      const at = new Date(val).getTime();
+      if (!Number.isFinite(at)) return null;
+      const modeEl = document.querySelector('input[name="reminderRepeatMode"]:checked');
+      const isRepeat = modeEl && modeEl.value === 'repeat';
+      const rawDays = parseInt(reminderRepeatDaysInput.value, 10);
+      const repeatDays = isRepeat ? Math.max(1, Math.min(365, Number.isFinite(rawDays) ? rawDays : 3)) : 0;
+      return { at, repeatDays };
+    }
+
+    function updateNotifPermissionUI() {
+      if (typeof Notification === 'undefined') {
+        reminderNotifStatusText.textContent = 'この環境ではブラウザ通知に非対応です（カレンダー登録をご利用ください）。';
+        requestNotifPermBtn.classList.add('hidden');
+        return;
+      }
+      if (Notification.permission === 'granted') {
+        reminderNotifStatusText.textContent = 'ブラウザ通知：オン（アプリ表示中に時刻で通知）';
+        requestNotifPermBtn.classList.add('hidden');
+      } else if (Notification.permission === 'denied') {
+        reminderNotifStatusText.textContent = 'ブラウザ通知：ブロック中（ブラウザ設定から許可できます）';
+        requestNotifPermBtn.classList.add('hidden');
+      } else {
+        reminderNotifStatusText.textContent = 'ブラウザ通知：未設定（PC・開いている間用）';
+        requestNotifPermBtn.classList.remove('hidden');
+      }
+    }
+
+    function openReminderModal() {
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note || note.trashed) return;
+      const { title } = getTitleAndPreview(note.content || '');
+      reminderNoteTitleLabel.textContent = `対象メモ：${title}`;
+
+      if (note.reminder && note.reminder.at) {
+        reminderDatetimeInput.value = toDatetimeLocalValue(note.reminder.at);
+        const isRepeat = (note.reminder.repeatDays || 0) > 0;
+        const radio = document.querySelector(`input[name="reminderRepeatMode"][value="${isRepeat ? 'repeat' : 'once'}"]`);
+        if (radio) radio.checked = true;
+        reminderRepeatDaysInput.value = isRepeat ? String(note.reminder.repeatDays) : '3';
+        clearReminderBtn.classList.remove('hidden');
+      } else {
+        const defaultDate = new Date();
+        defaultDate.setHours(defaultDate.getHours() + 1, 0, 0, 0);
+        reminderDatetimeInput.value = toDatetimeLocalValue(defaultDate.getTime());
+        const radio = document.querySelector('input[name="reminderRepeatMode"][value="once"]');
+        if (radio) radio.checked = true;
+        reminderRepeatDaysInput.value = '3';
+        clearReminderBtn.classList.add('hidden');
+      }
+      updateNotifPermissionUI();
+      reminderModal.classList.remove('hidden');
+    }
+
+    function closeReminderModal() {
+      reminderModal.classList.add('hidden');
+    }
+
+    async function showSystemNotification(title, body) {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const options = {
+        body: body || 'SimpleMemo リマインダー',
+        icon: './apple-touch-icon.png',
+        badge: './apple-touch-icon.png',
+        tag: `simplememo-rem-${Date.now()}`
+      };
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, options);
+            return;
+          }
+        }
+      } catch (err) {}
+      try {
+        const n = new Notification(title, options);
+        n.onclick = () => {
+          window.focus();
+          n.close();
+        };
+      } catch (err) {}
+    }
+
+    function showReminderAlertBanner(note, repeatDays) {
+      alertNoteId = note.id;
+      const { title } = getTitleAndPreview(note.content || '');
+      reminderAlertTitle.textContent = title;
+      const days = repeatDays > 0 ? repeatDays : 3;
+      reminderAlertSnoozeBtn.textContent = `${days}日後に再通知`;
+      reminderAlertSnoozeBtn.setAttribute('data-days', String(days));
+      reminderAlertBar.classList.remove('hidden');
+    }
+
+    async function checkDueReminders() {
+      if (!notes || notes.length === 0) return;
+      const now = Date.now();
+      for (const note of notes) {
+        if (note.trashed || !note.reminder || !note.reminder.at) continue;
+        if (note.reminder.notifiedAt) continue;
+        if (note.reminder.at > now) continue;
+
+        const { title, preview } = getTitleAndPreview(note.content || '');
+        const repeatDays = Number(note.reminder.repeatDays) || 0;
+        const firedAt = note.reminder.at;
+
+        if (repeatDays > 0) {
+          const stepMs = repeatDays * 24 * 60 * 60 * 1000;
+          let nextAt = firedAt + stepMs;
+          while (nextAt <= now) nextAt += stepMs;
+          note.reminder = { at: nextAt, repeatDays, notifiedAt: null };
+        } else {
+          note.reminder = { at: firedAt, repeatDays: 0, notifiedAt: now };
+        }
+
+        await persistNote(note);
+        showSystemNotification(`🔔 ${title}`, preview === '本文なし' ? 'SimpleMemoのリマインダー時刻です' : preview);
+        showReminderAlertBanner(note, repeatDays);
+        renderFilters();
+        renderNoteList();
+        if (activeNoteId === note.id) renderEditor(true);
+      }
+    }
+
+    function downloadReminderIcs(note, at, repeatDays) {
+      const { title } = getTitleAndPreview(note.content || '');
+      const cleanBody = (note.content || '').trim();
+      const desc = `${cleanBody ? cleanBody + '\n\n' : ''}SimpleMemo: https://drakiti14-bit.github.io/simple-memo/`;
+      const endAt = at + 30 * 60 * 1000;
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//SimpleMemo//Reminder//JP',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        `UID:simplememo-${note.id}-${at}@simplememo`,
+        `DTSTAMP:${toIcsUtcString(Date.now())}`,
+        `DTSTART:${toIcsUtcString(at)}`,
+        `DTEND:${toIcsUtcString(endAt)}`,
+        `SUMMARY:${escapeIcsText(title)}`,
+        `DESCRIPTION:${escapeIcsText(desc)}`
+      ];
+      if (repeatDays > 0) {
+        lines.push(`RRULE:FREQ=DAILY;INTERVAL=${repeatDays}`);
+      }
+      lines.push(
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText(title)}`,
+        'TRIGGER:PT0S',
+        'END:VALARM',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      );
+
+      const icsContent = lines.join('\r\n') + '\r\n';
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'simplememo-reminder.ics';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    reminderNoteBtn.addEventListener('click', openReminderModal);
+    closeReminderModalBtn.addEventListener('click', closeReminderModal);
+    reminderModal.addEventListener('click', (e) => {
+      if (e.target === reminderModal) closeReminderModal();
+    });
+
+    requestNotifPermBtn.addEventListener('click', async () => {
+      if (typeof Notification === 'undefined') return;
+      try {
+        await Notification.requestPermission();
+      } catch (err) {}
+      updateNotifPermissionUI();
+    });
+
+    saveReminderBtn.addEventListener('click', async () => {
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note || note.trashed) return;
+      const vals = getReminderFormValues();
+      if (!vals) {
+        showToast('日時を入力してください');
+        return;
+      }
+      if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (err) {}
+      }
+      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, notifiedAt: null };
+      await persistNote(note);
+      closeReminderModal();
+      renderFilters();
+      renderNoteList();
+      renderEditor(true);
+      showToast(vals.repeatDays > 0
+        ? `リマインダーを設定しました（${vals.repeatDays}日ごと）`
+        : 'リマインダーを設定しました');
+    });
+
+    addCalendarReminderBtn.addEventListener('click', async () => {
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note || note.trashed) return;
+      const vals = getReminderFormValues();
+      if (!vals) {
+        showToast('日時を入力してください');
+        return;
+      }
+      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, notifiedAt: null };
+      await persistNote(note);
+      renderFilters();
+      renderNoteList();
+      renderEditor(true);
+      downloadReminderIcs(note, vals.at, vals.repeatDays);
+      showToast('カレンダー登録ファイルを生成しました（通知あり）');
+    });
+
+    clearReminderBtn.addEventListener('click', async () => {
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note) return;
+      note.reminder = null;
+      await persistNote(note);
+      closeReminderModal();
+      renderFilters();
+      renderNoteList();
+      renderEditor(true);
+      showToast('リマインダーを解除しました');
+    });
+
+    reminderAlertOpenBtn.addEventListener('click', () => {
+      reminderAlertBar.classList.add('hidden');
+      if (alertNoteId && notes.some(n => n.id === alertNoteId)) {
+        activeNoteId = alertNoteId;
+        renderNoteList();
+        renderEditor();
+        showMobileEditor(true);
+      }
+    });
+
+    reminderAlertSnoozeBtn.addEventListener('click', async () => {
+      reminderAlertBar.classList.add('hidden');
+      const note = notes.find(n => n.id === alertNoteId);
+      if (!note) return;
+      const days = parseInt(reminderAlertSnoozeBtn.getAttribute('data-days') || '3', 10) || 3;
+      const nextAt = Date.now() + days * 24 * 60 * 60 * 1000;
+      note.reminder = { at: nextAt, repeatDays: days, notifiedAt: null };
+      await persistNote(note);
+      renderFilters();
+      renderNoteList();
+      if (activeNoteId === note.id) renderEditor(true);
+      showToast(`${days}日後に再通知を設定しました`);
+    });
+
+    reminderAlertDoneBtn.addEventListener('click', () => {
+      reminderAlertBar.classList.add('hidden');
+    });
+
+    setInterval(checkDueReminders, 20000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkDueReminders();
+    });
 
     initSort();
 
