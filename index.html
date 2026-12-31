@@ -239,7 +239,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v52</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v53</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -425,7 +425,7 @@
         </div>
 
         <!-- Bottom Tag Bar -->
-        <div id="tagBar" class="px-4 sm:px-6 py-2.5 border-t border-slate-800 bg-slate-900/50 flex flex-wrap items-center gap-1.5 shrink-0">
+        <div id="tagBar" title="左のタグをここへドラッグ＆ドロップして追加できます" class="px-4 sm:px-6 py-2.5 border-t border-slate-800 bg-slate-900/50 flex flex-wrap items-center gap-1.5 shrink-0 transition-colors">
           <svg class="w-3.5 h-3.5 text-slate-400 mr-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><line x1="7" y1="7" x2="7.01" y2="7"></line></svg>
           <div id="activeTagsContainer" class="flex flex-wrap items-center gap-1.5"></div>
           <input id="tagInput" type="text" placeholder="タグを追加（Enterで確定）..." class="flex-1 min-w-[140px] bg-transparent text-xs py-1 text-slate-200 placeholder:text-slate-500 focus:outline-none" />
@@ -1221,7 +1221,7 @@
       let html = `<button type="button" data-filter="all" class="${chipClass(activeFilter === 'all')}">すべて</button>`;
       tags.forEach(tag => {
         const key = `tag:${tag}`;
-        html += `<button type="button" draggable="true" data-tag-name="${escapeHtml(tag)}" data-filter="${escapeHtml(key)}" title="クリックで絞り込み／ドラッグで順番を入れ替え" class="${chipClass(activeFilter === key)} cursor-pointer">#${escapeHtml(tag)}</button>`;
+        html += `<button type="button" draggable="true" data-tag-name="${escapeHtml(tag)}" data-filter="${escapeHtml(key)}" title="クリックで絞り込み／右下のタグ欄へドラッグでメモに追加／タグ同士で並び替え" class="${chipClass(activeFilter === key)} cursor-pointer">#${escapeHtml(tag)}</button>`;
       });
       if (reminderCount > 0 || activeFilter === 'reminder') {
         html += `<button type="button" data-filter="reminder" class="${chipClass(activeFilter === 'reminder')}">通知${reminderCount > 0 ? ` (${reminderCount})` : ''}</button>`;
@@ -1259,7 +1259,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v52`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v53`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2491,6 +2491,9 @@
         el.classList.remove('opacity-40', 'ring-2', 'ring-brand-500');
         el.style.boxShadow = '';
       });
+      if (tagBar) {
+        tagBar.classList.remove('ring-2', 'ring-inset', 'ring-brand-500', 'bg-brand-700/25');
+      }
     }
 
     let dragStartX = 0;
@@ -2506,7 +2509,8 @@
       didDropTag = false;
       btn.classList.add('opacity-40');
       if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.effectAllowed = 'copyMove';
+        e.dataTransfer.setData('application/x-simplememo-tag', draggedTag);
         e.dataTransfer.setData('text/plain', draggedTag);
       }
     });
@@ -2572,6 +2576,60 @@
       }
       didDropTag = false;
     });
+
+    // PC: Drag existing tags from left tag bar and drop onto editor #tagBar to add multiple tags
+    if (tagBar) {
+      const getDraggedTagFromEvent = (e) => {
+        if (draggedTag) return draggedTag;
+        if (!e.dataTransfer) return '';
+        const custom = e.dataTransfer.getData('application/x-simplememo-tag');
+        if (custom) return custom.trim();
+        return '';
+      };
+
+      tagBar.addEventListener('dragover', (e) => {
+        if (window.innerWidth < 768) return;
+        const note = notes.find(n => n.id === activeNoteId);
+        if (!note || note.trashed) return;
+        const hasTag = Boolean(draggedTag) || (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('application/x-simplememo-tag'));
+        if (!hasTag) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        tagBar.classList.add('ring-2', 'ring-inset', 'ring-brand-500', 'bg-brand-700/25');
+      });
+
+      tagBar.addEventListener('dragleave', (e) => {
+        if (!tagBar.contains(e.relatedTarget)) {
+          tagBar.classList.remove('ring-2', 'ring-inset', 'ring-brand-500', 'bg-brand-700/25');
+        }
+      });
+
+      tagBar.addEventListener('drop', async (e) => {
+        if (window.innerWidth < 768) return;
+        const tagName = getDraggedTagFromEvent(e);
+        if (!tagName) return;
+        e.preventDefault();
+        didDropTag = true;
+        clearTagDragIndicators();
+        draggedTag = null;
+
+        const note = notes.find(n => n.id === activeNoteId);
+        if (!note || note.trashed) return;
+        if (!Array.isArray(note.tags)) note.tags = [];
+        if (note.tags.includes(tagName)) {
+          showToast(`#${tagName} はすでに付いています`);
+          return;
+        }
+        note.tags.push(tagName);
+        ensureTagsPreserved([tagName]);
+        note.updatedAt = Date.now();
+        await persistNote(note);
+        renderFilters();
+        renderNoteList();
+        renderEditor(true);
+        showToast(`#${tagName} を追加しました`);
+      });
+    }
 
     async function moveNoteToTrashById(noteId) {
       const note = notes.find(n => n.id === noteId);
