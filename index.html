@@ -236,7 +236,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v45</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v47</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -474,7 +474,7 @@
   <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
       <h2 id="confirmModalTitle" class="text-base font-semibold mb-2">メモを完全に削除しますか？</h2>
-      <p class="text-xs text-slate-400 mb-4">この操作は取り消せません。</p>
+      <p id="confirmModalDesc" class="text-xs text-slate-400 mb-4">この操作は取り消せません。</p>
       <div class="flex items-center justify-end gap-2">
         <button id="cancelConfirmBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition">キャンセル</button>
         <button id="okConfirmBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white transition">完全に削除</button>
@@ -734,6 +734,7 @@
     let lastCheckedNoteId = null;
     let pendingBulkDelete = false;
     let pendingEmptyTrash = false;
+    let pendingTrashNoteId = null;
     let hasCheckedBackupReminder = false;
     let tagOrder = [];
     let draggedTag = null;
@@ -804,6 +805,7 @@
     let pendingStandardNotes = [];
     const confirmModal = document.getElementById('confirmModal');
     const confirmModalTitle = document.getElementById('confirmModalTitle');
+    const confirmModalDesc = document.getElementById('confirmModalDesc');
     const cancelConfirmBtn = document.getElementById('cancelConfirmBtn');
     const okConfirmBtn = document.getElementById('okConfirmBtn');
     const selectModeBtn = document.getElementById('selectModeBtn');
@@ -1224,7 +1226,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v45`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v47`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1278,7 +1280,7 @@
           : '';
 
         const rowBtnHtml = `
-          <button type="button" data-note-id="${escapeHtml(n.id)}" class="${(isIOSDevice && !isSelectMode && activeFilter !== 'trash') ? 'swipe-content ' : ''}w-full text-left px-3.5 py-3 flex items-start gap-2.5 select-none border-l-2 ${
+          <button type="button" data-note-id="${escapeHtml(n.id)}" class="${(isIOSDevice && !isSelectMode) ? 'swipe-content ' : ''}w-full text-left px-3.5 py-3 flex items-start gap-2.5 select-none border-l-2 ${
             isSelected
               ? (isSelectMode ? 'bg-rose-950/35 border-l-rose-500' : 'bg-brand-700/25 border-l-brand-500')
               : 'hover:bg-slate-800 border-l-transparent'
@@ -1297,7 +1299,20 @@
             </div>
           </button>`;
 
-        if (isIOSDevice && !isSelectMode && activeFilter !== 'trash') {
+        if (isIOSDevice && !isSelectMode) {
+          if (activeFilter === 'trash') {
+            return `
+              <div class="swipe-row" data-swipe-note-id="${escapeHtml(n.id)}" data-swipe-trash="1">
+                <div class="swipe-action">
+                  <button type="button" data-swipe-perm-delete-id="${escapeHtml(n.id)}" class="h-full w-20 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:bg-rose-700">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+                    <span>完全削除</span>
+                  </button>
+                </div>
+                ${rowBtnHtml}
+              </div>
+            `;
+          }
           const pinActionLabel = n.pinned ? '解除' : 'ピン';
           return `
             <div class="swipe-row" data-swipe-note-id="${escapeHtml(n.id)}">
@@ -1800,6 +1815,7 @@
       if (!confirmModal.classList.contains('hidden')) {
         pendingBulkDelete = false;
         pendingEmptyTrash = false;
+        pendingTrashNoteId = null;
         confirmModal.classList.add('hidden');
         return;
       }
@@ -2506,12 +2522,28 @@
       showToast(note.pinned ? 'ピン留めしました' : 'ピン留めを解除しました');
     }
 
+    async function permanentlyDeleteNoteById(noteId) {
+      const note = notes.find(n => n.id === noteId);
+      if (!note || !note.trashed) return;
+      ensureTagsPreserved(note.tags);
+      await removeNotePermanently(noteId);
+      notes = notes.filter(n => n.id !== noteId);
+      renderFilters();
+      const visible = getFilteredNotes();
+      if (activeNoteId === noteId) {
+        activeNoteId = visible.length > 0 ? visible[0].id : null;
+      }
+      renderNoteList();
+      renderEditor();
+      showToast('完全に削除しました');
+    }
+
     if (isIOSDevice) {
       let swipeState = null;
 
       noteListEl.addEventListener('touchstart', (e) => {
-        if (isSelectMode || activeFilter === 'trash' || e.touches.length !== 1) return;
-        const actionBtn = e.target.closest('[data-swipe-delete-id], [data-swipe-pin-id]');
+        if (isSelectMode || e.touches.length !== 1) return;
+        const actionBtn = e.target.closest('[data-swipe-delete-id], [data-swipe-perm-delete-id], [data-swipe-pin-id]');
         if (actionBtn) return;
         const row = e.target.closest('.swipe-row');
         if (!row) {
@@ -2522,7 +2554,8 @@
           closeOpenSwipeRow(row);
         }
         const t = e.touches[0];
-        const isOpenLeft = row.classList.contains('is-open-left');
+        const isTrashSwipe = row.getAttribute('data-swipe-trash') === '1';
+        const isOpenLeft = !isTrashSwipe && row.classList.contains('is-open-left');
         const isOpenRight = row.classList.contains('is-open-right');
         const baseOffset = isOpenLeft ? 80 : (isOpenRight ? -80 : 0);
         swipeState = {
@@ -2531,6 +2564,7 @@
           actionRight: row.querySelector('.swipe-action'),
           actionLeft: row.querySelector('.swipe-action-left'),
           noteId: row.getAttribute('data-swipe-note-id'),
+          isTrashSwipe,
           startX: t.clientX,
           startY: t.clientY,
           baseOffset,
@@ -2550,6 +2584,10 @@
         if (!swipeState.direction) {
           if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
           if (Math.abs(dy) > Math.abs(dx)) {
+            swipeState.direction = 'vertical';
+            return;
+          }
+          if (swipeState.isTrashSwipe && swipeState.baseOffset === 0 && dx > 0) {
             swipeState.direction = 'vertical';
             return;
           }
@@ -2617,7 +2655,11 @@
             if (st.actionRight) st.actionRight.style.width = `${st.rowWidth}px`;
             openSwipeRow = null;
             setTimeout(() => {
-              moveNoteToTrashById(st.noteId);
+              if (st.isTrashSwipe) {
+                permanentlyDeleteNoteById(st.noteId);
+              } else {
+                moveNoteToTrashById(st.noteId);
+              }
             }, 180);
           } else if (absX >= 44) {
             if (st.content) st.content.style.transform = 'translate3d(-80px, 0, 0)';
@@ -2656,6 +2698,16 @@
         const delId = swipeDelBtn.getAttribute('data-swipe-delete-id');
         closeOpenSwipeRow();
         moveNoteToTrashById(delId);
+        return;
+      }
+
+      const swipePermDelBtn = e.target.closest('[data-swipe-perm-delete-id]');
+      if (swipePermDelBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const delId = swipePermDelBtn.getAttribute('data-swipe-perm-delete-id');
+        closeOpenSwipeRow();
+        permanentlyDeleteNoteById(delId);
         return;
       }
 
@@ -2783,7 +2835,11 @@
     function openBulkDeleteConfirm() {
       if (selectedNoteIds.size === 0) return;
       pendingBulkDelete = true;
+      pendingEmptyTrash = false;
+      pendingTrashNoteId = null;
       confirmModalTitle.textContent = `選択した ${selectedNoteIds.size} 件のメモを完全に削除しますか？`;
+      if (confirmModalDesc) confirmModalDesc.textContent = 'この操作は取り消せません。';
+      okConfirmBtn.textContent = '完全に削除';
       confirmModal.classList.remove('hidden');
     }
 
@@ -2820,7 +2876,10 @@
       if (trashCount === 0) return;
       pendingBulkDelete = false;
       pendingEmptyTrash = true;
+      pendingTrashNoteId = null;
       confirmModalTitle.textContent = `ゴミ箱内の ${trashCount} 件のメモをすべて完全に削除しますか？`;
+      if (confirmModalDesc) confirmModalDesc.textContent = 'この操作は取り消せません。';
+      okConfirmBtn.textContent = '完全に削除';
       confirmModal.classList.remove('hidden');
     }
 
@@ -2894,22 +2953,16 @@
       updateInfoStrip(notes.find(n => n.id === activeNoteId));
     });
 
-    deleteNoteBtn.addEventListener('click', async () => {
+    deleteNoteBtn.addEventListener('click', () => {
       const note = notes.find(n => n.id === activeNoteId);
       if (!note) return;
-      ensureTagsPreserved(note.tags);
-      const wasPinned = Boolean(note.pinned);
-      note.trashed = true;
-      note.pinned = false;
-      note.updatedAt = Date.now();
-      await persistNote(note);
-      renderFilters();
-      const visible = getFilteredNotes();
-      activeNoteId = visible.length > 0 ? visible[0].id : null;
-      renderNoteList();
-      renderEditor();
-      showMobileEditor(false);
-      showUndoTrashBar(note.id, wasPinned);
+      pendingBulkDelete = false;
+      pendingEmptyTrash = false;
+      pendingTrashNoteId = note.id;
+      confirmModalTitle.textContent = 'このメモを消していいですか？';
+      if (confirmModalDesc) confirmModalDesc.textContent = 'ゴミ箱に移動します（あとから復元できます）。';
+      okConfirmBtn.textContent = '削除する';
+      confirmModal.classList.remove('hidden');
     });
 
     restoreNoteBtn.addEventListener('click', async () => {
@@ -2929,17 +2982,41 @@
     permDeleteBtn.addEventListener('click', () => {
       pendingBulkDelete = false;
       pendingEmptyTrash = false;
+      pendingTrashNoteId = null;
       confirmModalTitle.textContent = 'メモを完全に削除しますか？';
+      if (confirmModalDesc) confirmModalDesc.textContent = 'この操作は取り消せません。';
+      okConfirmBtn.textContent = '完全に削除';
       confirmModal.classList.remove('hidden');
     });
     cancelConfirmBtn.addEventListener('click', () => {
       pendingBulkDelete = false;
       pendingEmptyTrash = false;
+      pendingTrashNoteId = null;
       confirmModal.classList.add('hidden');
     });
 
     okConfirmBtn.addEventListener('click', async () => {
       confirmModal.classList.add('hidden');
+      if (pendingTrashNoteId) {
+        const targetTrashId = pendingTrashNoteId;
+        pendingTrashNoteId = null;
+        const note = notes.find(n => n.id === targetTrashId);
+        if (!note || note.trashed) return;
+        showMobileEditor(false);
+        ensureTagsPreserved(note.tags);
+        const wasPinned = Boolean(note.pinned);
+        note.trashed = true;
+        note.pinned = false;
+        note.updatedAt = Date.now();
+        renderFilters();
+        const visible = getFilteredNotes();
+        activeNoteId = visible.length > 0 ? visible[0].id : null;
+        renderNoteList();
+        renderEditor();
+        showUndoTrashBar(note.id, wasPinned);
+        await persistNote(note);
+        return;
+      }
       if (pendingEmptyTrash) {
         pendingEmptyTrash = false;
         const idsToDelete = notes.filter(n => n.trashed).map(n => n.id);
@@ -2989,15 +3066,17 @@
         return;
       }
       const targetId = activeNoteId;
-      await removeNotePermanently(targetId);
+      const targetNote = notes.find(n => n.id === targetId);
+      showMobileEditor(false);
+      if (targetNote) ensureTagsPreserved(targetNote.tags);
       notes = notes.filter(n => n.id !== targetId);
       renderFilters();
       const visible = getFilteredNotes();
       activeNoteId = visible.length > 0 ? visible[0].id : null;
       renderNoteList();
       renderEditor();
-      showMobileEditor(false);
       showToast('完全に削除しました');
+      await removeNotePermanently(targetId);
     });
 
     tagInput.addEventListener('keydown', async (e) => {
