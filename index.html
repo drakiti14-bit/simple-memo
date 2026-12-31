@@ -515,15 +515,24 @@
 
       <div class="flex flex-col gap-2">
         <button id="saveReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-950 text-xs font-bold transition">リマインダーを保存</button>
+        <button id="addAppleReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          <span>iPhoneリマインダーに登録（ショートカット）</span>
+        </button>
         <button id="addCalendarReminderBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           <span>iPhone標準カレンダーに登録（通知あり）</span>
         </button>
         <button id="clearReminderBtn" type="button" class="hidden w-full py-2 px-4 rounded-xl border border-rose-500/50 text-rose-300 hover:bg-rose-950/50 text-xs font-medium transition">リマインダーを解除</button>
       </div>
-      <p class="text-[10px] text-slate-500 leading-relaxed mt-3">
-        ※iPhoneを閉じている間に確実に通知を受け取るには、上の「iPhone標準カレンダーに登録」をタップして予定を追加してください（通知オン・繰り返し設定込みで開きます）。
-      </p>
+      <details class="mt-3 text-[10px] text-slate-400 leading-relaxed">
+        <summary class="cursor-pointer hover:text-slate-200 select-none">初回のみ：iPhoneリマインダー用ショートカット設定</summary>
+        <div class="mt-1.5 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-1">
+          <p>1. 標準「ショートカット」で新規作成し、名前を <code class="text-amber-300">SimpleMemoリマインダー</code> にする</p>
+          <p>2. アクション「<strong>辞書をテキストから取得</strong>」を追加（入力＝ショートカットの入力）</p>
+          <p>3. アクション「<strong>新規リマインダーを追加</strong>」を追加し、タイトルに辞書の <code class="text-sky-300">title</code>、指定日時の通知に <code class="text-sky-300">dueDate</code>、メモに <code class="text-sky-300">notes</code> を指定</p>
+        </div>
+      </details>
     </div>
   </div>
 
@@ -1096,7 +1105,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v30`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v31`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2836,6 +2845,7 @@
     const reminderNotifStatusText = document.getElementById('reminderNotifStatusText');
     const requestNotifPermBtn = document.getElementById('requestNotifPermBtn');
     const saveReminderBtn = document.getElementById('saveReminderBtn');
+    const addAppleReminderBtn = document.getElementById('addAppleReminderBtn');
     const addCalendarReminderBtn = document.getElementById('addCalendarReminderBtn');
     const clearReminderBtn = document.getElementById('clearReminderBtn');
     const reminderAlertBar = document.getElementById('reminderAlertBar');
@@ -3088,6 +3098,44 @@
       showToast(vals.repeatDays > 0
         ? `リマインダーを設定しました（${vals.repeatDays}日ごと）`
         : 'リマインダーを設定しました');
+    });
+
+    function toShortcutDateString(ts) {
+      const d = new Date(ts);
+      const yyyy = d.getFullYear();
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${yyyy}-${mo}-${dd} ${hh}:${mi}`;
+    }
+
+    addAppleReminderBtn.addEventListener('click', async () => {
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note || note.trashed) return;
+      const vals = getReminderFormValues();
+      if (!vals) {
+        showToast('日時を入力してください');
+        return;
+      }
+      note.reminder = { at: vals.at, repeatDays: vals.repeatDays, notifiedAt: null };
+      await persistNote(note);
+      renderFilters();
+      renderNoteList();
+      renderEditor(true);
+
+      const { title } = getTitleAndPreview(note.content || '');
+      const cleanBody = (note.content || '').trim();
+      const payload = JSON.stringify({
+        title,
+        dueDate: toShortcutDateString(vals.at),
+        notes: `${cleanBody ? cleanBody + '\n\n' : ''}SimpleMemo: https://drakiti14-bit.github.io/simple-memo/`,
+        repeatDays: vals.repeatDays
+      });
+      const shortcutName = encodeURIComponent('SimpleMemoリマインダー');
+      const shortcutUrl = `shortcuts://run-shortcut?name=${shortcutName}&input=text&text=${encodeURIComponent(payload)}`;
+      window.location.href = shortcutUrl;
+      showToast('ショートカットを起動しました');
     });
 
     addCalendarReminderBtn.addEventListener('click', async () => {
