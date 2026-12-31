@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v62</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v63</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -484,6 +484,12 @@
             JSON / Standard Notes / Remember The Milk からインポート
             <input id="importJsonInput" type="file" accept=".json,.txt,application/json,text/plain" class="hidden" />
           </label>
+          <div id="rtmRollbackCard" class="hidden mt-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
+            <p id="rtmRollbackInfo" class="text-[11px] text-amber-200 leading-relaxed mb-2"></p>
+            <button id="rtmRollbackBtn" type="button" class="w-full py-2 px-3 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold transition">
+              直前のRTMインポートをロールバック
+            </button>
+          </div>
         </div>
       </div>
 
@@ -921,6 +927,10 @@
     let pendingStandardNotes = [];
     let pendingImportSource = 'standard_notes';
     let pendingRtmStats = null;
+    const rtmRollbackCard = document.getElementById('rtmRollbackCard');
+    const rtmRollbackInfo = document.getElementById('rtmRollbackInfo');
+    const rtmRollbackBtn = document.getElementById('rtmRollbackBtn');
+    const RTM_ROLLBACK_KEY = 'simplememo_rtm_last_rollback_v1';
     const confirmModal = document.getElementById('confirmModal');
     const confirmModalTitle = document.getElementById('confirmModalTitle');
     const confirmModalDesc = document.getElementById('confirmModalDesc');
@@ -1384,7 +1394,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v62`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v63`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -3435,6 +3445,7 @@
       pendingStandardNotes = [];
       snImportPickerView.classList.add('hidden');
       dataModalDefaultView.classList.remove('hidden');
+      if (typeof updateRtmRollbackCardUI === 'function') updateRtmRollbackCardUI();
     }
 
     function closeDataModal() {
@@ -3714,6 +3725,122 @@
       return { restoredCount, deletedCount, failedCount };
     }
 
+    function loadLastRtmRollbackSnapshot() {
+      try {
+        const raw = localStorage.getItem(RTM_ROLLBACK_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return null;
+        if (!Array.isArray(parsed.createdIds) && !Array.isArray(parsed.overwrittenNotes)) return null;
+        return parsed;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveLastRtmRollbackSnapshot(snapshot) {
+      try {
+        localStorage.setItem(RTM_ROLLBACK_KEY, JSON.stringify(snapshot));
+      } catch (e) {}
+    }
+
+    function clearLastRtmRollbackSnapshot() {
+      try {
+        localStorage.removeItem(RTM_ROLLBACK_KEY);
+      } catch (e) {}
+    }
+
+    function formatRtmRollbackTime(ts) {
+      const d = new Date(Number(ts) || Date.now());
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function updateRtmRollbackCardUI() {
+      if (!rtmRollbackCard || !rtmRollbackInfo || !rtmRollbackBtn) return;
+      const snap = loadLastRtmRollbackSnapshot();
+      if (!snap || (snap.totalCount || 0) <= 0) {
+        rtmRollbackCard.classList.add('hidden');
+        return;
+      }
+      const createdLen = Array.isArray(snap.createdIds) ? snap.createdIds.length : 0;
+      const overwrittenLen = Array.isArray(snap.overwrittenNotes) ? snap.overwrittenNotes.length : 0;
+      rtmRollbackInfo.textContent = `直前のRTMインポート（${formatRtmRollbackTime(snap.importedAt)} / 新規${createdLen}件・上書き${overwrittenLen}件）を取り消して元の状態に戻せます。`;
+      rtmRollbackBtn.disabled = false;
+      rtmRollbackBtn.textContent = '直前のRTMインポートをロールバック';
+      rtmRollbackCard.classList.remove('hidden');
+    }
+
+    async function runManualRtmRollback() {
+      const snap = loadLastRtmRollbackSnapshot();
+      if (!snap) {
+        updateRtmRollbackCardUI();
+        showToast('ロールバック対象のRTMインポート履歴がありません');
+        return;
+      }
+      const createdIds = Array.isArray(snap.createdIds) ? snap.createdIds : [];
+      const overwrittenNotes = Array.isArray(snap.overwrittenNotes) ? snap.overwrittenNotes : [];
+      const total = createdIds.length + overwrittenNotes.length;
+      if (total === 0) {
+        clearLastRtmRollbackSnapshot();
+        updateRtmRollbackCardUI();
+        return;
+      }
+      const ok = window.confirm(`直前のRTMインポート（新規${createdIds.length}件を削除・上書き${overwrittenNotes.length}件を復元）をロールバックしますか？`);
+      if (!ok) return;
+
+      rtmRollbackBtn.disabled = true;
+      rtmRollbackBtn.textContent = 'ロールバック中...';
+      closeDataModal();
+      showToast('直前のRTMインポートをロールバック中...');
+
+      const prevNoteMap = new Map();
+      overwrittenNotes.forEach(n => {
+        if (n && n.id) prevNoteMap.set(n.id, n);
+      });
+      const targetIds = new Set([...createdIds, ...overwrittenNotes.map(n => n.id).filter(Boolean)]);
+      const prevTagOrder = Array.isArray(snap.prevTagOrder) ? snap.prevTagOrder : null;
+
+      if (isFirebaseConfigured && db && currentUser) {
+        const rb = await rollbackRtmImportFirestore(targetIds, prevNoteMap, prevTagOrder);
+        if (rb.failedCount > 0) {
+          showToast(`ロールバック一部未完了（復元${rb.restoredCount}件 / 削除${rb.deletedCount}件 / 未完了${rb.failedCount}件）`);
+        } else {
+          clearLastRtmRollbackSnapshot();
+          showToast(`RTMインポートをロールバックしました（復元${rb.restoredCount}件 / 削除${rb.deletedCount}件）`);
+        }
+      } else {
+        const createdSet = new Set(createdIds);
+        const nextNotes = [];
+        const handled = new Set();
+        notes.forEach(n => {
+          if (createdSet.has(n.id)) return;
+          if (prevNoteMap.has(n.id)) {
+            nextNotes.push(deepCloneNote(prevNoteMap.get(n.id)));
+            handled.add(n.id);
+          } else {
+            nextNotes.push(n);
+          }
+        });
+        overwrittenNotes.forEach(n => {
+          if (n && n.id && !handled.has(n.id)) nextNotes.push(deepCloneNote(n));
+        });
+        notes = nextNotes;
+        if (Array.isArray(prevTagOrder)) saveTagOrder(prevTagOrder, false);
+        saveLocalNotes();
+        clearLastRtmRollbackSnapshot();
+        renderFilters();
+        const visible = getFilteredNotes();
+        activeNoteId = visible.length > 0 ? visible[0].id : null;
+        renderNoteList();
+        renderEditor();
+        showToast(`RTMインポートをロールバックしました（復元${overwrittenNotes.length}件 / 削除${createdIds.length}件）`);
+      }
+      updateRtmRollbackCardUI();
+    }
+
+    rtmRollbackBtn.addEventListener('click', runManualRtmRollback);
+
     async function commitImportedNotes(normalized, options = {}) {
       if (!normalized || normalized.length === 0) {
         showToast('インポート対象のメモが見つかりませんでした');
@@ -3777,6 +3904,21 @@
           }
           return;
         }
+        // Save snapshot so user can manually rollback this RTM import even after reload
+        const createdIds = [];
+        const overwrittenNotes = [];
+        succeededIds.forEach(id => {
+          if (prevNoteMap.has(id)) overwrittenNotes.push(prevNoteMap.get(id));
+          else createdIds.push(id);
+        });
+        saveLastRtmRollbackSnapshot({
+          importedAt: Date.now(),
+          totalCount: succeededIds.size,
+          createdIds,
+          overwrittenNotes,
+          prevTagOrder
+        });
+        updateRtmRollbackCardUI();
       } else {
         const notesSnapshot = isRtmRollback ? notes.map(n => deepCloneNote(n)) : null;
         const prevTagOrder = isRtmRollback && Array.isArray(tagOrder) ? [...tagOrder] : null;
@@ -3799,6 +3941,22 @@
           if (isRtmRollback) {
             // Throw on localStorage quota/write error so rollback executes
             localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
+            const createdIds = [];
+            const overwrittenNotes = [];
+            const snapById = new Map((notesSnapshot || []).map(n => [n.id, n]));
+            normalized.forEach(item => {
+              if (!item || !item.id) return;
+              if (snapById.has(item.id)) overwrittenNotes.push(snapById.get(item.id));
+              else createdIds.push(item.id);
+            });
+            saveLastRtmRollbackSnapshot({
+              importedAt: Date.now(),
+              totalCount: normalized.length,
+              createdIds,
+              overwrittenNotes,
+              prevTagOrder
+            });
+            updateRtmRollbackCardUI();
           } else {
             saveLocalNotes();
           }
