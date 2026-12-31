@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v65</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v67</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -607,6 +607,10 @@
           <span>繰り返し：</span>
           <input id="reminderRepeatDaysInput" type="number" min="1" max="365" value="3" class="w-14 px-2 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 text-xs text-center focus:outline-none focus:border-amber-400" />
           <span>日後に再通知</span>
+        </label>
+        <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+          <input type="radio" name="reminderRepeatMode" value="weekdays" class="accent-amber-500" />
+          <span>平日毎日（月〜金・18:00）</span>
         </label>
         <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
           <input type="radio" name="reminderRepeatMode" value="weekly" class="accent-amber-500" />
@@ -1395,7 +1399,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v65`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v67`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1423,6 +1427,7 @@
         return;
       }
 
+      const isGtdMode = reminderFilter !== 'none';
       const nextHtml = list.map(n => {
         const { title, preview } = getTitleAndPreview(n.content || '');
         const isChecked = selectedNoteIds.has(n.id);
@@ -1451,7 +1456,23 @@
           ? `<span class="mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 ${isChecked ? 'bg-rose-600 border-rose-500 text-white' : 'border-slate-500 bg-slate-900'}">${isChecked ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}</span>`
           : '';
 
-        const rowBtnHtml = `
+        const rowBtnHtml = isGtdMode
+          ? `
+          <button type="button" data-note-id="${escapeHtml(n.id)}" class="${(isIOSDevice && !isSelectMode) ? 'swipe-content ' : ''}w-full text-left px-3 py-1.5 flex items-center gap-2 select-none border-l-2 ${
+            isSelected
+              ? (isSelectMode ? 'bg-rose-950/35 border-l-rose-500' : 'bg-brand-700/25 border-l-brand-500')
+              : 'hover:bg-slate-800 border-l-transparent'
+          }">
+            ${checkboxHtml}
+            <div class="min-w-0 flex-1 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                ${pinIcon}
+                <h3 class="text-[13px] leading-tight font-medium truncate ${isSelected ? 'text-brand-100' : 'text-slate-100'}">${escapeHtml(title)}</h3>
+              </div>
+              ${reminderBadge ? `<div class="shrink-0">${reminderBadge}</div>` : ''}
+            </div>
+          </button>`
+          : `
           <button type="button" data-note-id="${escapeHtml(n.id)}" class="${(isIOSDevice && !isSelectMode) ? 'swipe-content ' : ''}w-full text-left px-3.5 py-3 flex items-start gap-2.5 select-none border-l-2 ${
             isSelected
               ? (isSelectMode ? 'bg-rose-950/35 border-l-rose-500' : 'bg-brand-700/25 border-l-brand-500')
@@ -4976,6 +4997,9 @@
       if (mode === 'repeat') {
         const rawDays = parseInt(reminderRepeatDaysInput.value, 10);
         repeatDays = Math.max(1, Math.min(365, Number.isFinite(rawDays) ? rawDays : 3));
+      } else if (mode === 'weekdays') {
+        repeatRule = { type: 'weekly', weekday: 1, weekdays: [1, 2, 3, 4, 5], weeks: 1 };
+        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
       } else if (mode === 'weekly') {
         const weeks = Math.max(1, Math.min(52, parseInt(reminderWeeklyIntervalInput ? reminderWeeklyIntervalInput.value : '1', 10) || 1));
         const weekday = parseInt(reminderWeeklyDaySelect ? reminderWeeklyDaySelect.value : '1', 10);
@@ -5030,7 +5054,9 @@
         reminderDatetimeInput.value = toDatetimeLocalValue(note.reminder.at);
         const rule = note.reminder.repeatRule;
         let mode = 'once';
-        if (rule && ['weekly', 'monthly_nth_weekday', 'monthly_day', 'yearly'].includes(rule.type)) {
+        if (rule && rule.type === 'weekly' && Array.isArray(rule.weekdays) && [...rule.weekdays].sort((a, b) => a - b).join(',') === '1,2,3,4,5' && (Number(rule.weeks) || 1) === 1) {
+          mode = 'weekdays';
+        } else if (rule && ['weekly', 'monthly_nth_weekday', 'monthly_day', 'yearly'].includes(rule.type)) {
           mode = rule.type;
         } else if ((note.reminder.repeatDays || 0) > 0) {
           mode = 'repeat';
