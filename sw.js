@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simplememo-cache-v87';
+const CACHE_NAME = 'simplememo-cache-v89';
 const APP_SHELL = [
   './',
   './index.html',
@@ -87,4 +87,29 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const noteId = data.noteId || null;
+  const relUrl = data.url || (noteId ? `./?note=${encodeURIComponent(noteId)}` : './');
+  const scopeBase = self.registration && self.registration.scope ? self.registration.scope : self.location.origin + '/';
+  const targetUrl = new URL(relUrl, scopeBase).href;
+
+  event.waitUntil((async () => {
+    const windowClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windowClients) {
+      if (client.url && client.url.startsWith(scopeBase)) {
+        if ('focus' in client) await client.focus();
+        if (noteId) {
+          client.postMessage({ type: 'OPEN_NOTE', noteId });
+        }
+        return;
+      }
+    }
+    if (self.clients.openWindow) {
+      return self.clients.openWindow(targetUrl);
+    }
+  })());
 });

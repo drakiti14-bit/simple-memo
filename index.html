@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v87</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v89</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1643,7 +1643,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v87`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v89`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1711,14 +1711,17 @@
           : '';
 
         const isInlineEditingRow = isGtdMode && isIOSDevice && !isSelectMode && !n.trashed && inlineEditingNoteId === n.id;
+        const rawNoteContent = n.content || '';
+        const firstNewlineIdx = rawNoteContent.indexOf('\n');
+        const firstLineText = firstNewlineIdx >= 0 ? rawNoteContent.slice(0, firstNewlineIdx) : rawNoteContent;
         const rowBtnHtml = isInlineEditingRow
           ? `
           <div data-inline-editor="1" data-inline-note-id="${escapeHtml(n.id)}" class="w-full px-3 py-2 bg-slate-800/95 border-l-2 border-l-amber-400">
             <div class="flex items-center justify-between gap-2 mb-1.5">
-              <span class="text-[10px] font-semibold text-amber-300">一覧で直接編集</span>
+              <span class="text-[10px] font-semibold text-amber-300">タイトルを直接編集（1行目）</span>
               ${(reminderBadge || paidLeaveBadge) ? `<div class="shrink-0 flex items-center gap-1">${paidLeaveBadge}${reminderBadge}</div>` : ''}
             </div>
-            <textarea data-inline-textarea="1" rows="3" class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-amber-400/60 text-slate-100 text-[13px] leading-snug focus:outline-none focus:border-amber-400 resize-y mb-2">${escapeHtml(n.content || '')}</textarea>
+            <input type="text" data-inline-title-input="1" value="${escapeHtml(firstLineText)}" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-amber-400/60 text-slate-100 text-[13px] leading-snug focus:outline-none focus:border-amber-400 mb-2" placeholder="タイトル" />
             <div class="flex items-center justify-end gap-2">
               <button type="button" data-inline-cancel="1" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] font-medium transition">キャンセル</button>
               <button type="button" data-inline-save="${escapeHtml(n.id)}" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold transition">保存</button>
@@ -3925,6 +3928,23 @@
     let gtdTapResetTimer = null;
     let gtdSingleTapOpenTimer = null;
 
+    noteListEl.addEventListener('keydown', (e) => {
+      const titleInput = e.target.closest('[data-inline-title-input="1"]');
+      if (!titleInput) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const wrap = titleInput.closest('[data-inline-editor="1"]');
+        const saveBtn = wrap ? wrap.querySelector('[data-inline-save]') : null;
+        if (saveBtn) saveBtn.click();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        const wrap = titleInput.closest('[data-inline-editor="1"]');
+        const cancelBtn = wrap ? wrap.querySelector('[data-inline-cancel="1"]') : null;
+        if (cancelBtn) cancelBtn.click();
+      }
+    });
+
     noteListEl.addEventListener('click', async (e) => {
       const inlineSaveBtn = e.target.closest('[data-inline-save]');
       if (inlineSaveBtn) {
@@ -3932,10 +3952,13 @@
         e.stopPropagation();
         const saveId = inlineSaveBtn.getAttribute('data-inline-save');
         const wrap = inlineSaveBtn.closest('[data-inline-editor="1"]');
-        const ta = wrap ? wrap.querySelector('[data-inline-textarea="1"]') : null;
+        const titleInput = wrap ? wrap.querySelector('[data-inline-title-input="1"]') : null;
         const note = notes.find(n => n.id === saveId);
-        if (note && ta) {
-          note.content = ta.value;
+        if (note && titleInput) {
+          const prevContent = note.content || '';
+          const nlIdx = prevContent.indexOf('\n');
+          const nextFirstLine = titleInput.value.replace(/\r?\n/g, ' ');
+          note.content = nlIdx >= 0 ? `${nextFirstLine}${prevContent.slice(nlIdx)}` : nextFirstLine;
           note.updatedAt = Date.now();
           inlineEditingNoteId = null;
           await persistNote(note);
@@ -3943,7 +3966,7 @@
           lastListSig = '';
           renderNoteList();
           if (activeNoteId === note.id) renderEditor();
-          showToast('一覧で保存しました');
+          showToast('タイトルを保存しました');
         } else {
           inlineEditingNoteId = null;
           lastListSig = '';
@@ -4113,7 +4136,7 @@
           }
           clearTimeout(gtdSingleTapOpenTimer);
           clearTimeout(gtdTapResetTimer);
-          if (gtdTapCount >= 3) {
+          if (gtdTapCount >= 2) {
             gtdTapCount = 0;
             gtdTapNoteId = null;
             if (typeof closeOpenSwipeRow === 'function') closeOpenSwipeRow();
@@ -4122,12 +4145,12 @@
             lastListSig = '';
             renderNoteList();
             setTimeout(() => {
-              const ta = noteListEl.querySelector(`[data-inline-note-id="${id.replace(/"/g, '')}"] [data-inline-textarea="1"]`);
-              if (ta) {
-                ta.focus();
+              const inp = noteListEl.querySelector(`[data-inline-note-id="${id.replace(/"/g, '')}"] [data-inline-title-input="1"]`);
+              if (inp) {
+                inp.focus();
                 try {
-                  const len = ta.value.length;
-                  ta.setSelectionRange(len, len);
+                  const len = inp.value.length;
+                  inp.setSelectionRange(len, len);
                 } catch {}
               }
             }, 40);
@@ -4135,16 +4158,16 @@
           }
           gtdSingleTapOpenTimer = setTimeout(() => {
             gtdSingleTapOpenTimer = null;
-            if (gtdTapCount < 3) {
+            if (gtdTapCount < 2) {
               gtdTapCount = 0;
               gtdTapNoteId = null;
               selectNote(id, true);
             }
-          }, 340);
+          }, 260);
           gtdTapResetTimer = setTimeout(() => {
             gtdTapCount = 0;
             gtdTapNoteId = null;
-          }, 560);
+          }, 400);
           return;
         }
       }
@@ -5713,6 +5736,7 @@
         renderNoteList();
         renderEditor(Boolean(dirtyNoteId && dirtyNoteId === activeNoteId));
         maybePromptWindowsBackup();
+        if (pendingNotificationNoteId) openNoteFromNotification(pendingNotificationNoteId);
         checkDueReminders();
       }, () => {
         showToast('同期エラーが発生しました。ルール設定を確認してください');
@@ -6201,13 +6225,80 @@
       reminderModal.classList.add('hidden');
     }
 
-    async function showSystemNotification(title, body) {
+    // --- Notification tap deep-link (?note=<id> & SW postMessage) ---
+    let pendingNotificationNoteId = null;
+    try {
+      const initParams = new URLSearchParams(window.location.search);
+      const initNoteParam = initParams.get('note');
+      if (initNoteParam) {
+        pendingNotificationNoteId = initNoteParam;
+        initParams.delete('note');
+        const nextQs = initParams.toString();
+        const cleanUrl = `${window.location.pathname}${nextQs ? '?' + nextQs : ''}${window.location.hash || ''}`;
+        window.history.replaceState({}, '', cleanUrl);
+      }
+    } catch (err) {}
+
+    function openNoteFromNotification(noteId) {
+      if (!noteId) return false;
+      const target = notes.find(n => n && n.id === noteId);
+      if (!target) {
+        pendingNotificationNoteId = noteId;
+        return false;
+      }
+      pendingNotificationNoteId = null;
+      if (typeof isSelectMode !== 'undefined' && isSelectMode && typeof setSelectMode === 'function') {
+        setSelectMode(false);
+      }
+      if (target.trashed) {
+        activeFilter = 'trash';
+      } else {
+        const isVisible = getFilteredNotes().some(n => n.id === target.id);
+        if (!isVisible) {
+          activeFilter = 'all';
+          reminderFilter = 'none';
+          attachmentFilter = 'all';
+          if (typeof searchInput !== 'undefined' && searchInput) {
+            searchInput.value = '';
+          }
+          if (typeof searchQuery !== 'undefined') searchQuery = '';
+          if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+          if (typeof syncAttachmentFilterUI === 'function') syncAttachmentFilterUI();
+        }
+      }
+      lastFilterSig = '';
+      lastListSig = '';
+      renderFilters();
+      renderNoteList();
+      selectNote(target.id, true);
+      if (typeof alertNoteId !== 'undefined' && alertNoteId === target.id && typeof reminderAlertBar !== 'undefined' && reminderAlertBar) {
+        reminderAlertBar.classList.add('hidden');
+        alertNoteId = null;
+      }
+      return true;
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        const data = event && event.data;
+        if (data && data.type === 'OPEN_NOTE' && data.noteId) {
+          openNoteFromNotification(data.noteId);
+        }
+      });
+    }
+
+    async function showSystemNotification(title, body, noteId = null) {
       if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+      const targetUrl = noteId ? `./?note=${encodeURIComponent(noteId)}` : './';
       const options = {
         body: body || 'SimpleMemo リマインダー',
         icon: './apple-touch-icon.png',
         badge: './apple-touch-icon.png',
-        tag: `simplememo-rem-${Date.now()}`
+        tag: noteId ? `simplememo-rem-${noteId}` : `simplememo-rem-${Date.now()}`,
+        data: {
+          noteId: noteId || null,
+          url: targetUrl
+        }
       };
       try {
         if ('serviceWorker' in navigator) {
@@ -6222,6 +6313,7 @@
         const n = new Notification(title, options);
         n.onclick = () => {
           window.focus();
+          if (noteId) openNoteFromNotification(noteId);
           n.close();
         };
       } catch (err) {}
@@ -6277,7 +6369,7 @@
 
           changed = true;
           await persistNote(note);
-          showSystemNotification(`🔔 ${title}`, preview === '本文なし' ? 'SimpleMemoのリマインダー時刻です' : preview);
+          showSystemNotification(`🔔 ${title}`, preview === '本文なし' ? 'SimpleMemoのリマインダー時刻です' : preview, note.id);
           showReminderAlertBanner(note, repeatDays);
         }
 
