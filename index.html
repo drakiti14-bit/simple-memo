@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v108</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v109</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1820,7 +1820,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v108`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v109`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -7203,9 +7203,32 @@
       renderNoteList();
       renderEditor(true);
       const rlbl = formatRepeatRuleShort(note.reminder);
-      showToast(rlbl
-        ? `リマインダーを設定しました（${rlbl}）`
-        : 'リマインダーを設定しました');
+      const savedNoteId = note.id;
+      showToast(
+        rlbl
+          ? `リマインダーを設定しました（${rlbl}・タップで開く）`
+          : 'リマインダーを設定しました（タップで開く）',
+        {
+          duration: 4500,
+          onClick: () => {
+            const target = notes.find(n => n && n.id === savedNoteId);
+            if (!target) return;
+            if (typeof isSelectMode !== 'undefined' && isSelectMode && typeof setSelectMode === 'function') {
+              setSelectMode(false);
+            }
+            const isVisible = getFilteredNotes().some(n => n.id === target.id);
+            if (!isVisible && !target.trashed) {
+              reminderFilter = isGtdReminderMode(reminderFilter) ? 'has_reminder' : 'none';
+              if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+              lastFilterSig = '';
+              lastListSig = '';
+              renderFilters();
+              renderNoteList();
+            }
+            selectNote(target.id, true);
+          }
+        }
+      );
     });
 
     function toShortcutDateString(ts) {
