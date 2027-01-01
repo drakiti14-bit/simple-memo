@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v97</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v98</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -965,10 +965,12 @@
       <p id="recurringActionRuleLabel" class="text-[11px] text-amber-300 mb-3"></p>
       <div class="mb-3.5 p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/70">
         <p class="text-[11px] font-medium text-slate-300 mb-2">リマインダー日にちをリスケ</p>
-        <div class="grid grid-cols-3 gap-1.5 mb-1.5">
-          <button type="button" data-reschedule-days="1" class="py-2 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">1日</button>
-          <button type="button" data-reschedule-days="2" class="py-2 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">2日</button>
-          <button type="button" data-reschedule-days="7" class="py-2 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">1週間</button>
+        <div class="grid grid-cols-5 gap-1.5 mb-1.5">
+          <button type="button" data-reschedule-days="1" title="1日後" class="py-2 px-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">1d</button>
+          <button type="button" data-reschedule-days="2" title="2日後" class="py-2 px-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">2d</button>
+          <button type="button" data-reschedule-days="3" title="3日後" class="py-2 px-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">3d</button>
+          <button type="button" data-reschedule-days="7" title="1週間後" class="py-2 px-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">1w</button>
+          <button type="button" data-reschedule-months="1" title="1ヶ月後" class="py-2 px-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">1m</button>
         </div>
         <div class="relative">
           <button id="recurringRescheduleCalendarBtn" type="button" class="w-full py-2 px-3 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-600/80 text-slate-100 text-xs font-semibold transition flex items-center justify-center gap-1.5">
@@ -1766,7 +1768,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v97`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v98`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -6774,7 +6776,7 @@
     const recurringRescheduleCalendarBtn = document.getElementById('recurringRescheduleCalendarBtn');
     const recurringRescheduleDateInput = document.getElementById('recurringRescheduleDateInput');
     const recurringRescheduleDayBtns = recurringNoteActionModal
-      ? Array.from(recurringNoteActionModal.querySelectorAll('[data-reschedule-days]'))
+      ? Array.from(recurringNoteActionModal.querySelectorAll('[data-reschedule-days], [data-reschedule-months]'))
       : [];
     let pendingRecurringActionNoteId = null;
 
@@ -6800,6 +6802,29 @@
         baseDay.getFullYear(),
         baseDay.getMonth(),
         baseDay.getDate() + Number(days || 0),
+        rem.getHours(),
+        rem.getMinutes(),
+        0,
+        0
+      );
+      return target.getTime();
+    }
+
+    function computeRescheduledTimestampByMonths(existingAt, months, nowTs = Date.now()) {
+      const rem = new Date(Number(existingAt) || nowTs);
+      const remDayStart = new Date(rem.getFullYear(), rem.getMonth(), rem.getDate());
+      const now = new Date(nowTs);
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const baseDay = remDayStart.getTime() < todayStart.getTime() ? todayStart : remDayStart;
+      const rawMonth = baseDay.getMonth() + Number(months || 0);
+      const targetYear = baseDay.getFullYear() + Math.floor(rawMonth / 12);
+      const targetMonth = ((rawMonth % 12) + 12) % 12;
+      const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+      const targetDay = Math.min(baseDay.getDate(), maxDay);
+      const target = new Date(
+        targetYear,
+        targetMonth,
+        targetDay,
         rem.getHours(),
         rem.getMinutes(),
         0,
@@ -6844,6 +6869,13 @@
       const note = notes.find(n => n.id === noteId);
       if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
       const nextAt = computeRescheduledTimestampByDays(note.reminder.at, days);
+      await applyReminderReschedule(noteId, nextAt);
+    }
+
+    async function rescheduleReminderByMonths(noteId, months) {
+      const note = notes.find(n => n.id === noteId);
+      if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
+      const nextAt = computeRescheduledTimestampByMonths(note.reminder.at, months);
       await applyReminderReschedule(noteId, nextAt);
     }
 
@@ -6906,8 +6938,11 @@
       btn.addEventListener('click', async () => {
         const id = pendingRecurringActionNoteId;
         const days = Number(btn.getAttribute('data-reschedule-days') || 0);
+        const months = Number(btn.getAttribute('data-reschedule-months') || 0);
         closeRecurringNoteActionModal();
-        if (id && days > 0) await rescheduleReminderByDays(id, days);
+        if (!id) return;
+        if (months > 0) await rescheduleReminderByMonths(id, months);
+        else if (days > 0) await rescheduleReminderByDays(id, days);
       });
     });
     if (recurringRescheduleCalendarBtn) {
