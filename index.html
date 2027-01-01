@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v82</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v84</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1637,14 +1637,16 @@
     }
 
     function renderNoteList() {
+      if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v82`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v84`;
 
       const listSig = JSON.stringify({
         activeFilter,
         sortBy,
         reminderFilter,
         attachmentFilter,
+        paidLeaveSig: Object.keys(paidLeaveDateMap).sort().join(','),
         reminderFilterCustomDay,
         reminderFilterCustomStart,
         reminderFilterCustomEnd,
@@ -1692,6 +1694,10 @@
               : 'bg-slate-700/70 text-slate-300 hover:bg-brand-500 hover:text-white'
           }">#${escapeHtml(t)}</span>`;
         }).join('');
+        const paidLeaveTitle = (n.reminder && n.reminder.at) ? getPaidLeaveLabelForTimestamp(n.reminder.at) : '';
+        const paidLeaveBadge = paidLeaveTitle
+          ? `<span title="${escapeHtml(paidLeaveTitle)}" class="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold leading-none shrink-0">有休</span>`
+          : '';
         const dateText = sortBy.startsWith('created')
           ? '入力 ' + formatTime(n.createdAt || n.updatedAt)
           : '更新 ' + formatTime(n.updatedAt);
@@ -1712,7 +1718,7 @@
                 ${pinIcon}
                 <h3 class="text-[13px] leading-tight font-medium truncate ${isSelected ? 'text-brand-100' : 'text-slate-100'}">${escapeHtml(title)}</h3>
               </div>
-              ${reminderBadge ? `<div class="shrink-0">${reminderBadge}</div>` : ''}
+              ${(reminderBadge || paidLeaveBadge) ? `<div class="shrink-0 flex items-center gap-1">${paidLeaveBadge}${reminderBadge}</div>` : ''}
             </div>
           </button>`
           : `
@@ -1729,7 +1735,7 @@
               </div>
               <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(preview)}</p>
               <div class="flex items-center justify-between gap-2 mt-1.5">
-                <div class="flex flex-wrap items-center gap-1 min-w-0">${reminderBadge}${tagBadges}</div>
+                <div class="flex flex-wrap items-center gap-1 min-w-0">${paidLeaveBadge}${reminderBadge}${tagBadges}</div>
                 <span class="text-[10px] text-slate-400 shrink-0">${dateText}</span>
               </div>
             </div>
@@ -2598,6 +2604,52 @@
     }
 
     loadStoredJpHolidays();
+
+    // Paid Leave (有給確定) derived directly from SimpleMemo notes (v84)
+    const PAID_LEAVE_KEYWORD = '有給確定';
+    let paidLeaveDateMap = {};
+
+    function rebuildPaidLeaveDatesFromNotes() {
+      const nextMap = {};
+      const pad = (n) => String(n).padStart(2, '0');
+      if (Array.isArray(notes)) {
+        for (const n of notes) {
+          if (!n || n.trashed || !n.reminder || !n.reminder.at) continue;
+          const content = String(n.content || '');
+          if (!content.includes(PAID_LEAVE_KEYWORD)) continue;
+          const d = new Date(Number(n.reminder.at));
+          if (Number.isNaN(d.getTime())) continue;
+          const ds = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+          const firstLine = (content.split(/\r?\n/)[0] || '').trim() || PAID_LEAVE_KEYWORD;
+          nextMap[ds] = firstLine;
+        }
+      }
+      paidLeaveDateMap = nextMap;
+      return nextMap;
+    }
+
+    function getPaidLeaveLabelForDate(dateStr) {
+      return (paidLeaveDateMap && dateStr && paidLeaveDateMap[dateStr]) ? String(paidLeaveDateMap[dateStr]) : '';
+    }
+
+    function getPaidLeaveLabelForTimestamp(ts) {
+      if (!ts) return '';
+      const d = new Date(Number(ts));
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = (n) => String(n).padStart(2, '0');
+      return getPaidLeaveLabelForDate(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`);
+    }
+
+    function refreshPaidLeaveDates() {
+      rebuildPaidLeaveDatesFromNotes();
+      if (typeof renderRfInlineCalendar === 'function' && reminderFilterCalendarModal && !reminderFilterCalendarModal.classList.contains('hidden')) {
+        renderRfInlineCalendar();
+      }
+      if (typeof renderRemModalInlineCalendar === 'function' && reminderModal && !reminderModal.classList.contains('hidden')) {
+        renderRemModalInlineCalendar();
+      }
+      return true;
+    }
     function getJapaneseHolidaysForYear(year) {
       if (jpHolidayCache.has(year)) return jpHolidayCache.get(year);
       const map = new Map();
@@ -2718,7 +2770,8 @@
         const dateStr = toYyyyMmDd(new Date(rfCalViewYear, rfCalViewMonth, d));
         const dow = (startDow + d - 1) % 7;
         const holidayName = holidayMap.get(dateStr) || '';
-        const isRedDay = dow === 0 || dow === 6 || !!holidayName;
+        const paidLeaveName = getPaidLeaveLabelForDate(dateStr);
+        const isRedDay = dow === 0 || dow === 6 || !!holidayName || !!paidLeaveName;
         const isToday = dateStr === todayStr;
         let cls = 'h-8 rounded-lg text-xs font-medium transition flex items-center justify-center ';
         if (!isRange) {
@@ -2739,7 +2792,8 @@
         if (isToday && dateStr !== selDay && dateStr !== rStart && dateStr !== rEnd) {
           cls += ' ring-1 ring-amber-400/70';
         }
-        const titleAttr = holidayName ? ` title="${escapeHtml(holidayName)}"` : '';
+        const tipParts = [holidayName, paidLeaveName].filter(Boolean);
+        const titleAttr = tipParts.length > 0 ? ` title="${escapeHtml(tipParts.join(' / '))}"` : '';
         cells.push(`<button type="button" data-rf-cal-date="${dateStr}"${titleAttr} class="${cls}">${d}</button>`);
       }
       rfCalDaysGrid.innerHTML = cells.join('');
@@ -2866,6 +2920,7 @@
       rfCalViewMonth = p ? p.m : now.getMonth();
       renderRfInlineCalendar();
       if (reminderFilterCalendarModal) reminderFilterCalendarModal.classList.remove('hidden');
+      refreshPaidLeaveDates();
     }
 
     function closeReminderFilterCalendarModal(restorePrev = false) {
@@ -5872,6 +5927,7 @@
       if (typeof syncRemModalCalendarFromInput === 'function') syncRemModalCalendarFromInput();
       updateNotifPermissionUI();
       reminderModal.classList.remove('hidden');
+      if (typeof refreshPaidLeaveDates === 'function') refreshPaidLeaveDates();
     }
 
     const remCalPrevMonthBtn = document.getElementById('remCalPrevMonthBtn');
@@ -5911,7 +5967,8 @@
         const dateStr = toYyyyMmDd(new Date(remCalViewYear, remCalViewMonth, d));
         const dow = (startDow + d - 1) % 7;
         const holidayName = holidayMap.get(dateStr) || '';
-        const isRedDay = dow === 0 || dow === 6 || !!holidayName;
+        const paidLeaveName = getPaidLeaveLabelForDate(dateStr);
+        const isRedDay = dow === 0 || dow === 6 || !!holidayName || !!paidLeaveName;
         const isSelected = dateStr === selDateStr;
         const isToday = dateStr === todayStr;
         let cls = 'h-7 rounded-md text-[11px] font-medium transition flex items-center justify-center ';
@@ -5923,7 +5980,8 @@
         if (isToday && !isSelected) {
           cls += ' ring-1 ring-amber-400/70';
         }
-        const titleAttr = holidayName ? ` title="${escapeHtml(holidayName)}"` : '';
+        const tipParts = [holidayName, paidLeaveName].filter(Boolean);
+        const titleAttr = tipParts.length > 0 ? ` title="${escapeHtml(tipParts.join(' / '))}"` : '';
         cells.push(`<button type="button" data-rem-cal-date="${dateStr}"${titleAttr} class="${cls}">${d}</button>`);
       }
       remCalDaysGrid.innerHTML = cells.join('');
@@ -6693,7 +6751,7 @@
         throw new Error('Googleログイン後に利用できます。');
       }
       const driveProvider = new GoogleAuthProvider();
-      driveProvider.addScope(DRIVE_OAUTH_SCOPE);
+      DRIVE_OAUTH_SCOPE.split(' ').forEach(sc => driveProvider.addScope(sc));
       driveProvider.setCustomParameters({ prompt: forcePrompt ? 'consent' : 'select_account' });
       const result = await signInWithPopup(auth, driveProvider);
       const cred = GoogleAuthProvider.credentialFromResult(result);
@@ -7008,6 +7066,7 @@ ${files[i].name}`);
 
     initSort();
     maybeRefreshJpHolidays();
+
 
     if (isFirebaseConfigured) {
       const app = initializeApp(firebaseConfig);
