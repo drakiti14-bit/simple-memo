@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v104</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v106</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -267,15 +267,12 @@
 
       <!-- Search Input & Filters -->
       <div class="px-3 py-2.5 border-b border-slate-800 bg-slate-900">
-        <form id="searchForm" action="javascript:void(0)" class="flex items-center gap-1.5">
-          <div class="relative flex items-center flex-1 min-w-0">
-            <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-            <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="メモを検索..." class="w-full pl-9 pr-8 py-1.5 text-sm rounded-lg bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-slate-900 focus:outline-none transition" />
-            <button id="clearSearchBtn" type="button" class="hidden absolute right-2 p-1 text-slate-400 hover:text-slate-200" title="検索をクリア">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-            </button>
-          </div>
-          <button id="runSearchBtn" type="submit" title="検索を実行" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 active:scale-95 text-white text-xs font-semibold transition">検索</button>
+        <form id="searchForm" action="javascript:void(0)" class="relative flex items-center">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="メモを検索..." class="w-full pl-9 pr-8 py-1.5 text-sm rounded-lg bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-slate-900 focus:outline-none transition" />
+          <button id="clearSearchBtn" type="button" class="hidden absolute right-2 p-1 text-slate-400 hover:text-slate-200" title="検索をクリア">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
         </form>
 
         <!-- View Tabs (All / Trash) & Tags -->
@@ -1658,7 +1655,24 @@
           if (q) {
             const terms = q.split(/[\s\u3000]+/).filter(Boolean);
             const contentLower = (n.content || '').toLowerCase();
-            return terms.every(term => contentLower.includes(term));
+            const remDate = (n.reminder && n.reminder.at) ? new Date(Number(n.reminder.at)) : null;
+            const hasValidRem = remDate && !Number.isNaN(remDate.getTime());
+            const remY = hasValidRem ? remDate.getFullYear() : 0;
+            const remM = hasValidRem ? (remDate.getMonth() + 1) : 0;
+            const remD = hasValidRem ? remDate.getDate() : 0;
+            return terms.every(term => {
+              if (contentLower.includes(term)) return true;
+              if (!hasValidRem) return false;
+              const md = /^(\d{1,2})\/(\d{1,2})$/.exec(term);
+              if (md) {
+                return remM === Number(md[1]) && remD === Number(md[2]);
+              }
+              const ymd = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(term);
+              if (ymd) {
+                return remY === Number(ymd[1]) && remM === Number(ymd[2]) && remD === Number(ymd[3]);
+              }
+              return false;
+            });
           }
           return true;
         })
@@ -1769,7 +1783,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v104`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v106`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2772,7 +2786,7 @@
     function executeSearch({ commit = false } = {}) {
       searchQuery = searchInput ? searchInput.value : '';
       if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', !searchQuery);
-      if (commit && searchQuery.trim() && isGtdReminderMode(reminderFilter) && reminderFilter !== 'has_reminder') {
+      if (searchQuery.trim() && isGtdReminderMode(reminderFilter) && reminderFilter !== 'has_reminder') {
         reminderFilter = 'has_reminder';
         if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
       }
