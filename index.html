@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v106</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v107</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1301,15 +1301,41 @@
       }, 13000);
     }
 
-    function showToast(msg) {
+    let toastClickHandler = null;
+    if (toastEl) {
+      toastEl.addEventListener('click', (e) => {
+        if (typeof toastClickHandler !== 'function') return;
+        e.preventDefault();
+        e.stopPropagation();
+        const fn = toastClickHandler;
+        toastClickHandler = null;
+        clearTimeout(toastTimer);
+        toastEl.classList.remove('opacity-100', 'translate-y-0', 'pointer-events-auto', 'cursor-pointer', 'ring-2', 'ring-amber-400/80');
+        toastEl.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+        fn();
+      });
+    }
+
+    function showToast(msg, options = null) {
+      const onClick = options && typeof options.onClick === 'function' ? options.onClick : null;
+      const duration = (options && Number(options.duration) > 0) ? Number(options.duration) : (onClick ? 4500 : 2200);
+      toastClickHandler = onClick;
       toastEl.textContent = msg;
       toastEl.classList.remove('opacity-0', 'translate-y-2');
       toastEl.classList.add('opacity-100', 'translate-y-0');
+      if (onClick) {
+        toastEl.classList.remove('pointer-events-none');
+        toastEl.classList.add('pointer-events-auto', 'cursor-pointer', 'ring-2', 'ring-amber-400/80');
+      } else {
+        toastEl.classList.remove('pointer-events-auto', 'cursor-pointer', 'ring-2', 'ring-amber-400/80');
+        toastEl.classList.add('pointer-events-none');
+      }
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
-        toastEl.classList.remove('opacity-100', 'translate-y-0');
-        toastEl.classList.add('opacity-0', 'translate-y-2');
-      }, 2200);
+        toastClickHandler = null;
+        toastEl.classList.remove('opacity-100', 'translate-y-0', 'pointer-events-auto', 'cursor-pointer', 'ring-2', 'ring-amber-400/80');
+        toastEl.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+      }, duration);
     }
 
     function escapeHtml(str) {
@@ -1783,7 +1809,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v106`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v107`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -6911,7 +6937,26 @@
       renderFilters();
       renderNoteList();
       if (activeNoteId === note.id) renderEditor(true);
-      showToast(`リマインダーを ${formatReminderActionDateTime(nextAt)} に変更しました`);
+      showToast(`リマインダーを ${formatReminderActionDateTime(nextAt)} に変更しました（タップで開く）`, {
+        duration: 4500,
+        onClick: () => {
+          const target = notes.find(n => n && n.id === note.id);
+          if (!target) return;
+          if (typeof isSelectMode !== 'undefined' && isSelectMode && typeof setSelectMode === 'function') {
+            setSelectMode(false);
+          }
+          const isVisible = getFilteredNotes().some(n => n.id === target.id);
+          if (!isVisible && !target.trashed) {
+            reminderFilter = isGtdReminderMode(reminderFilter) ? 'has_reminder' : 'none';
+            if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+            lastFilterSig = '';
+            lastListSig = '';
+            renderFilters();
+            renderNoteList();
+          }
+          selectNote(target.id, true);
+        }
+      });
     }
 
     async function rescheduleReminderByDays(noteId, days) {
