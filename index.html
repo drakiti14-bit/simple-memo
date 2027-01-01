@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v94</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v95</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -290,7 +290,9 @@
               <option value="none">🔔 指定なし</option>
               <option value="no_reminder">🔔 なし</option>
               <option value="has_reminder" selected>🔔 あり</option>
+              <option value="past_and_today">過去含今日</option>
               <option value="today">今日</option>
+              <option value="past_and_today_tomorrow">過去含今日と明日</option>
               <option value="today_tomorrow">今日と明日</option>
               <option value="next_3d">今日から3日</option>
               <option value="next_7d">今日から7日</option>
@@ -1544,8 +1546,12 @@
       let end = 0;
       if (mode === 'has_reminder') return true;
       switch (mode) {
+        case 'past_and_today':
+          start = -Infinity; end = dayEnd(0); break;
         case 'today':
           start = dayStart(0); end = dayEnd(0); break;
+        case 'past_and_today_tomorrow':
+          start = -Infinity; end = dayEnd(1); break;
         case 'today_tomorrow':
           start = dayStart(0); end = dayEnd(1); break;
         case 'next_3d':
@@ -1718,7 +1724,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v94`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v95`;
 
       const listSig = JSON.stringify({
         activeFilter,
