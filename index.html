@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v107</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v108</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -474,6 +474,17 @@
         <div id="linkBar" class="hidden px-4 sm:px-6 py-2 border-t border-slate-800 bg-slate-900/40 flex flex-wrap items-center gap-1.5 shrink-0">
           <svg class="w-3.5 h-3.5 text-sky-400 mr-0.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
           <div id="detectedLinksContainer" class="flex flex-wrap items-center gap-1.5 min-w-0"></div>
+        </div>
+
+        <!-- Bottom Reminder Date Bar (iOS & PC) -->
+        <div id="editorReminderBar" class="hidden px-4 sm:px-6 py-2 border-t border-slate-800 bg-slate-900/50 shrink-0">
+          <button id="editorReminderBarBtn" type="button" title="クリックでリマインダー設定を開く" class="w-full flex items-center justify-between gap-2 text-left group">
+            <div class="flex items-center flex-wrap gap-1.5 min-w-0">
+              <span id="editorReminderBadge" class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30"></span>
+              <span id="editorReminderPaidLeaveBadge" class="hidden inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold leading-none">有休</span>
+            </div>
+            <span class="text-[11px] text-slate-400 group-hover:text-amber-300 shrink-0 transition">変更</span>
+          </button>
         </div>
 
         <!-- Bottom Tag Bar -->
@@ -1809,7 +1820,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v107`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v108`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2202,6 +2213,34 @@
         reminderNoteBtn.classList.toggle('text-amber-300', hasRem);
         reminderNoteBtn.classList.toggle('bg-amber-500/20', hasRem);
         reminderNoteBtn.classList.toggle('text-slate-300', hasAnyRem && !hasRem);
+      }
+      const editorReminderBar = document.getElementById('editorReminderBar');
+      const editorReminderBadge = document.getElementById('editorReminderBadge');
+      const editorReminderPaidLeaveBadge = document.getElementById('editorReminderPaidLeaveBadge');
+      if (editorReminderBar && editorReminderBadge) {
+        if (!note.trashed && hasAnyRem) {
+          const remD = new Date(Number(note.reminder.at));
+          const p2 = (v) => String(v).padStart(2, '0');
+          const dowNames = ['日', '月', '火', '水', '木', '金', '土'];
+          const dtStr = Number.isNaN(remD.getTime())
+            ? ''
+            : `${remD.getFullYear()}/${p2(remD.getMonth() + 1)}/${p2(remD.getDate())}(${dowNames[remD.getDay()]}) ${p2(remD.getHours())}:${p2(remD.getMinutes())}`;
+          const rlbl = typeof formatRepeatRuleShort === 'function' ? formatRepeatRuleShort(note.reminder) : '';
+          editorReminderBadge.textContent = `🔔 ${dtStr}${rlbl ? `  ↻${rlbl}` : ''}`;
+          if (note.reminder.notifiedAt) {
+            editorReminderBadge.className = 'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700';
+          } else {
+            editorReminderBadge.className = 'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30';
+          }
+          if (editorReminderPaidLeaveBadge) {
+            const pl = typeof getPaidLeaveLabelForTimestamp === 'function' ? getPaidLeaveLabelForTimestamp(note.reminder.at) : '';
+            editorReminderPaidLeaveBadge.classList.toggle('hidden', !pl);
+            if (pl) editorReminderPaidLeaveBadge.title = pl;
+          }
+          editorReminderBar.classList.remove('hidden');
+        } else {
+          editorReminderBar.classList.add('hidden');
+        }
       }
 
       noteTextarea.classList.remove('hidden');
@@ -7126,6 +7165,12 @@
     noteListEl.addEventListener('touchend', cancelNoteLongPress, { passive: true });
     noteListEl.addEventListener('touchcancel', cancelNoteLongPress, { passive: true });
 
+    const editorReminderBarBtn = document.getElementById('editorReminderBarBtn');
+    if (editorReminderBarBtn) {
+      editorReminderBarBtn.addEventListener('click', () => {
+        if (reminderNoteBtn) reminderNoteBtn.click();
+      });
+    }
     reminderNoteBtn.addEventListener('click', openReminderModal);
     closeReminderModalBtn.addEventListener('click', closeReminderModal);
     reminderModal.addEventListener('click', (e) => {
