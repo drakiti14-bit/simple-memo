@@ -44,6 +44,7 @@
   </script>
   <style>
     #reminderFilterSelect option,
+    #attachmentFilterSelect option,
     #sortSelect option {
       background-color: #0f172a;
       color: #f1f5f9;
@@ -244,7 +245,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v73</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v75</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -296,6 +297,11 @@
               <option value="day_8_14">8日目から14日目</option>
               <option value="custom_day">カレンダーから選択（1日）</option>
               <option value="custom_range">カレンダーから選択（期間）</option>
+            </select>
+            <select id="attachmentFilterSelect" aria-label="添付ファイル有無で絞り込み" title="添付ファイル有無で絞り込み" class="text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-slate-700 focus:outline-none focus:border-sky-500 transition cursor-pointer shrink-0">
+              <option value="all" selected>📎 すべて</option>
+              <option value="has">📎 あり</option>
+              <option value="none">📎 なし</option>
             </select>
             <button id="tagReorderBtn" type="button" title="タグの並び替え画面を開く" class="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white rounded-md px-2 py-1 border border-slate-700 transition cursor-pointer shrink-0">
               <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
@@ -356,6 +362,9 @@
 
       <!-- Floating Action Stack (New Note + Scroll to Top) -->
       <div id="sidebarFabStack" class="fixed md:absolute right-4 md:right-3 md:bottom-11 z-30 flex flex-col items-center gap-2.5 pointer-events-none">
+        <button id="fabMemoModeBtn" type="button" title="メモモードへ切替（ベル指定なし・タグすべて）" aria-label="メモモードへ切替（ベル指定なし・タグすべて）" class="pointer-events-auto w-11 h-11 md:w-10 md:h-10 rounded-full bg-teal-600/95 hover:bg-teal-500 active:scale-95 text-white text-sm font-bold tracking-tight shadow-lg border border-teal-300/45 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
+          M
+        </button>
         <button id="fabNewNoteBtn" type="button" title="新しいメモを作成" aria-label="新しいメモを作成" class="pointer-events-auto w-11 h-11 md:w-10 md:h-10 rounded-full bg-violet-500/95 hover:bg-violet-600 active:scale-95 text-white shadow-lg border border-violet-300/45 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         </button>
@@ -963,6 +972,7 @@
     let activeFilter = 'all';
     let sortBy = 'created_desc';
     let reminderFilter = 'has_reminder';
+    let attachmentFilter = 'all';
     let reminderFilterCustomDay = '';
     let reminderFilterCustomStart = '';
     let reminderFilterCustomEnd = '';
@@ -1013,6 +1023,7 @@
     const sidebarResizer = document.getElementById('sidebarResizer');
     const editorPanel = document.getElementById('editorPanel');
     const noteListEl = document.getElementById('noteList');
+    const fabMemoModeBtn = document.getElementById('fabMemoModeBtn');
     const fabNewNoteBtn = document.getElementById('fabNewNoteBtn');
     const scrollTopListBtn = document.getElementById('scrollTopListBtn');
     const filterBarEl = document.getElementById('filterBar');
@@ -1022,6 +1033,7 @@
     const clearSearchBtn = document.getElementById('clearSearchBtn');
     const sortSelect = document.getElementById('sortSelect');
     const reminderFilterSelect = document.getElementById('reminderFilterSelect');
+    const attachmentFilterSelect = document.getElementById('attachmentFilterSelect');
     const noteCountLabel = document.getElementById('noteCountLabel');
     const newNoteBtn = document.getElementById('newNoteBtn');
     const mobileBackBtn = document.getElementById('mobileBackBtn');
@@ -1473,6 +1485,8 @@
               if (!n.tags || !n.tags.includes(targetTag)) return false;
             }
             if (!matchesReminderFilter(n, reminderFilter)) return false;
+            if (attachmentFilter === 'has' && (!Array.isArray(n.attachments) || n.attachments.length === 0)) return false;
+            if (attachmentFilter === 'none' && Array.isArray(n.attachments) && n.attachments.length > 0) return false;
           }
           if (q) {
             const inContent = (n.content || '').toLowerCase().includes(q);
@@ -1576,18 +1590,19 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v73`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v75`;
 
       const listSig = JSON.stringify({
         activeFilter,
         sortBy,
         reminderFilter,
+        attachmentFilter,
         reminderFilterCustomDay,
         reminderFilterCustomStart,
         reminderFilterCustomEnd,
         isSelectMode,
         selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
-        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.repeatRule || null, n.reminder.notifiedAt || 0] : null])
+        items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.repeatRule || null, n.reminder.notifiedAt || 0] : null, Array.isArray(n.attachments) ? n.attachments.length : 0])
       });
 
       if (listSig === lastListSig && noteListEl.children.length > 0) {
@@ -2001,6 +2016,9 @@
 
     function updateScrollTopListBtn() {
       const isSidebarVisible = !sidebarPanel.classList.contains('hidden');
+      if (fabMemoModeBtn) {
+        fabMemoModeBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode);
+      }
       if (fabNewNoteBtn) {
         fabNewNoteBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode);
       }
@@ -2094,6 +2112,16 @@
 
     // Event listeners
     newNoteBtn.addEventListener('click', createNewNote);
+    if (fabMemoModeBtn) {
+      fabMemoModeBtn.addEventListener('click', () => {
+        reminderFilter = 'none';
+        if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+        lastFilterSig = '';
+        lastListSig = '';
+        applyFilterSelection('all');
+        showToast('メモモードに切り替えました');
+      });
+    }
     if (fabNewNoteBtn) fabNewNoteBtn.addEventListener('click', createNewNote);
     mobileBackBtn.addEventListener('click', () => showMobileEditor(false));
     if (mobilePrevNoteBtn) mobilePrevNoteBtn.addEventListener('click', () => navigateAdjacentNote(-1));
@@ -2544,6 +2572,32 @@
         }
         closeReminderFilterCalendarModal(false);
         applyReminderFilterChange();
+      });
+    }
+
+    function syncAttachmentFilterUI() {
+      if (!attachmentFilterSelect) return;
+      attachmentFilterSelect.value = attachmentFilter;
+      const isActive = attachmentFilter !== 'all';
+      attachmentFilterSelect.classList.toggle('bg-sky-500/20', isActive);
+      attachmentFilterSelect.classList.toggle('text-sky-300', isActive);
+      attachmentFilterSelect.classList.toggle('border-sky-500/60', isActive);
+      attachmentFilterSelect.classList.toggle('bg-slate-800', !isActive);
+      attachmentFilterSelect.classList.toggle('text-slate-300', !isActive);
+      attachmentFilterSelect.classList.toggle('border-slate-700', !isActive);
+    }
+
+    if (attachmentFilterSelect) {
+      attachmentFilterSelect.addEventListener('change', (e) => {
+        attachmentFilter = e.target.value || 'all';
+        syncAttachmentFilterUI();
+        const visible = getFilteredNotes();
+        if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
+          activeNoteId = visible.length > 0 ? visible[0].id : null;
+        }
+        lastListSig = '';
+        renderNoteList();
+        renderEditor();
       });
     }
 
