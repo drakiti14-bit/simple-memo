@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v95</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v97</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -397,6 +397,9 @@
         </div>
 
         <div id="editorActions" class="flex items-center gap-1 shrink-0">
+          <button id="paidLeaveHelpBtn" type="button" title="有給確定（赤字・有休マーク）のルール" class="inline-flex items-center justify-center p-2 rounded-lg text-rose-400/90 hover:text-rose-300 hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line><path d="M9 16l2 2 4-4"></path></svg>
+          </button>
           <button id="shortcutHelpBtn" type="button" title="キーボードショートカット一覧" class="hidden md:inline-flex items-center justify-center p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect><path d="M6 8h.001"></path><path d="M10 8h.001"></path><path d="M14 8h.001"></path><path d="M18 8h.001"></path><path d="M8 12h.001"></path><path d="M12 12h.001"></path><path d="M16 12h.001"></path><path d="M7 16h10"></path></svg>
           </button>
@@ -408,9 +411,6 @@
           </button>
           <button id="attachFileBtn" type="button" title="ファイルを添付（Googleドライブ）" class="p-2 rounded-lg text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
-          </button>
-          <button id="previewToggleBtn" type="button" title="Markdownプレビュー切替" class="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">
-            プレビュー
           </button>
           <button id="copyNoteBtn" type="button" title="本文をコピー" class="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
@@ -460,7 +460,6 @@
       <!-- Editor Area -->
       <div id="editorBodyWrap" class="flex-1 flex flex-col min-h-0 overflow-hidden">
         <textarea id="noteTextarea" placeholder="1行目が自動的にタイトルになります&#10;&#10;ここに自由にメモを入力してください..." class="flex-1 w-full px-5 sm:px-8 py-6 text-[15px] leading-7 bg-transparent text-slate-100 placeholder:text-slate-500 focus:outline-none resize-none overflow-y-auto"></textarea>
-        <div id="markdownPreview" class="hidden flex-1 w-full px-5 sm:px-8 py-6 overflow-y-auto md-preview text-[15px] text-slate-100"></div>
 
         <!-- Attached Google Drive Files Bar -->
         <div id="attachmentBar" class="hidden px-4 sm:px-6 py-2 border-t border-slate-800 bg-slate-900/50 shrink-0">
@@ -559,6 +558,52 @@
   </div>
 
   <!-- Confirm Permanent Delete Modal -->
+  <!-- Paid Leave Rule Help Modal -->
+  <div id="paidLeaveHelpModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-bold">有休</span>
+          <h3 class="text-sm font-semibold text-slate-100">「有給確定」赤字・有休マークのルール</h3>
+        </div>
+        <button id="closePaidLeaveHelpModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition" title="閉じる">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="px-5 py-4 space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-1.5">
+          <div class="text-[11px] font-semibold text-rose-300">1. 赤字・有休マークが付く条件（すべて満たすとき）</div>
+          <ul class="list-disc pl-4 space-y-1 text-slate-200">
+            <li>SimpleMemoのメモ（タイトルまたは本文）に <span class="px-1 py-0.5 rounded bg-rose-950/70 border border-rose-500/40 text-rose-200 font-semibold">有給確定</span> が含まれている</li>
+            <li>そのメモに <strong>リマインダー日時</strong> が設定されている</li>
+            <li>メモがゴミ箱に入っていない</li>
+          </ul>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-1.5">
+          <div class="text-[11px] font-semibold text-amber-300">2. どこに反映されるか</div>
+          <ul class="list-disc pl-4 space-y-1 text-slate-200">
+            <li>アプリ内の全カレンダー（絞り込み・リマインダー設定・リスケ用）で、その日付が <strong>赤字</strong> 表示になります</li>
+            <li>GTDモード・メモモードの一覧で、その日付のリマインダー付きメモに <span class="px-1 py-0.5 rounded bg-rose-500/20 border border-rose-500/50 text-rose-300 text-[10px] font-semibold">有休</span> バッジが付きます</li>
+          </ul>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-1.5">
+          <div class="text-[11px] font-semibold text-sky-300">3. 通常表示へ戻る条件（自動解除）</div>
+          <p class="text-slate-200">以下のいずれかを行うと、赤字・有休バッジは自動で通常表示に戻ります。</p>
+          <ul class="list-disc pl-4 space-y-1 text-slate-200">
+            <li>メモから <strong>「有給確定」</strong> の文字を消す</li>
+            <li>該当メモを <strong>削除（ゴミ箱へ移動）</strong> する</li>
+            <li>該当メモの <strong>リマインダーを解除</strong> する</li>
+          </ul>
+          <p class="text-[11px] text-slate-400 pt-0.5">※同じ日付に別の「有給確定」メモが残っている場合や、もともと土日祝日の場合は赤字のままになります。</p>
+        </div>
+        <p class="text-[11px] text-slate-400">※判定はメモの編集・削除時、およびカレンダーを開くたびに毎回最新状態で自動再集計されます。</p>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 flex justify-end">
+        <button id="closePaidLeaveHelpModalFooterBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Keyboard Shortcuts Help Modal (PC / Mac) -->
   <div id="shortcutHelpModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
@@ -1090,7 +1135,6 @@
     let pendingReminderFilterMode = null;
     let pendingRescheduleNoteId = null;
     let prevReminderFilterBeforeModal = 'has_reminder';
-    let isPreview = false;
     const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isIOSDevice) { const tvb = document.getElementById('topVersionBadge'); if (tvb) tvb.classList.remove('md:hidden'); }
     let openSwipeRow = null;
@@ -1155,10 +1199,8 @@
     const mobileNextNoteBtn = document.getElementById('mobileNextNoteBtn');
     const mobileNotePosLabel = document.getElementById('mobileNotePosLabel');
     const noteTextarea = document.getElementById('noteTextarea');
-    const markdownPreview = document.getElementById('markdownPreview');
     const saveStatus = document.getElementById('saveStatus');
     const pinNoteBtn = document.getElementById('pinNoteBtn');
-    const previewToggleBtn = document.getElementById('previewToggleBtn');
     const copyNoteBtn = document.getElementById('copyNoteBtn');
     const infoBtn = document.getElementById('infoBtn');
     const infoStrip = document.getElementById('infoStrip');
@@ -1724,7 +1766,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v95`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v97`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1992,10 +2034,6 @@
 
     function updateLinkBar(text) {
       if (!linkBar || !detectedLinksContainer) return;
-      if (isPreview) {
-        linkBar.classList.add('hidden');
-        return;
-      }
       const urls = extractUrlsFromText(text);
       if (urls.length === 0) {
         linkBar.classList.add('hidden');
@@ -2049,7 +2087,6 @@
         openIosLinkSheet(href);
       };
       detectedLinksContainer.addEventListener('click', interceptLinkClick);
-      markdownPreview.addEventListener('click', interceptLinkClick);
 
       iosOpenSafariBtn.addEventListener('click', () => {
         setTimeout(closeIosLinkSheet, 50);
@@ -2123,18 +2160,7 @@
         reminderNoteBtn.classList.toggle('text-slate-300', hasAnyRem && !hasRem);
       }
 
-      if (isPreview) {
-        noteTextarea.classList.add('hidden');
-        markdownPreview.classList.remove('hidden');
-        markdownPreview.innerHTML = renderMarkdown(note.content || '');
-        previewToggleBtn.textContent = '編集に戻る';
-        previewToggleBtn.classList.add('bg-brand-700/40', 'text-brand-100');
-      } else {
-        noteTextarea.classList.remove('hidden');
-        markdownPreview.classList.add('hidden');
-        previewToggleBtn.textContent = 'プレビュー';
-        previewToggleBtn.classList.remove('bg-brand-700/40', 'text-brand-100');
-      }
+      noteTextarea.classList.remove('hidden');
       if (typeof renderAttachmentBar === 'function') renderAttachmentBar(note);
       updateLinkBar(note.content || '');
 
@@ -2220,7 +2246,6 @@
       selectNote(list[nextIdx].id, false);
       if (editorBodyWrap) editorBodyWrap.scrollTop = 0;
       if (noteTextarea) noteTextarea.scrollTop = 0;
-      if (markdownPreview) markdownPreview.scrollTop = 0;
       requestAnimationFrame(autoResizeMobileTextarea);
     }
 
@@ -2244,7 +2269,6 @@
     function selectNote(id, openMobile = true) {
       activeNoteId = id;
       lastCheckedNoteId = id;
-      isPreview = false;
       saveStatus.textContent = '保存済み';
       updateNoteListSelection();
       renderEditor();
@@ -2472,6 +2496,26 @@
       editorPanel.addEventListener('touchcancel', finishEdgeSwipe, { passive: true });
     })();
 
+    const paidLeaveHelpBtn = document.getElementById('paidLeaveHelpBtn');
+    const paidLeaveHelpModal = document.getElementById('paidLeaveHelpModal');
+    const closePaidLeaveHelpModalBtn = document.getElementById('closePaidLeaveHelpModalBtn');
+    const closePaidLeaveHelpModalFooterBtn = document.getElementById('closePaidLeaveHelpModalFooterBtn');
+
+    function openPaidLeaveHelpModal() {
+      if (paidLeaveHelpModal) paidLeaveHelpModal.classList.remove('hidden');
+    }
+    function closePaidLeaveHelpModal() {
+      if (paidLeaveHelpModal) paidLeaveHelpModal.classList.add('hidden');
+    }
+    if (paidLeaveHelpBtn) paidLeaveHelpBtn.addEventListener('click', openPaidLeaveHelpModal);
+    if (closePaidLeaveHelpModalBtn) closePaidLeaveHelpModalBtn.addEventListener('click', closePaidLeaveHelpModal);
+    if (closePaidLeaveHelpModalFooterBtn) closePaidLeaveHelpModalFooterBtn.addEventListener('click', closePaidLeaveHelpModal);
+    if (paidLeaveHelpModal) {
+      paidLeaveHelpModal.addEventListener('click', (e) => {
+        if (e.target === paidLeaveHelpModal) closePaidLeaveHelpModal();
+      });
+    }
+
     const shortcutHelpBtn = document.getElementById('shortcutHelpBtn');
     const shortcutHelpModal = document.getElementById('shortcutHelpModal');
     const closeShortcutHelpModalBtn = document.getElementById('closeShortcutHelpModalBtn');
@@ -2509,7 +2553,8 @@
         typeof driveAttachModal !== 'undefined' ? driveAttachModal : null,
         typeof reminderFilterCalendarModal !== 'undefined' ? reminderFilterCalendarModal : null,
         typeof recurringNoteActionModal !== 'undefined' ? recurringNoteActionModal : null,
-        shortcutHelpModal
+        shortcutHelpModal,
+        paidLeaveHelpModal
       ];
       return modals.some(m => m && !m.classList.contains('hidden'));
     }
@@ -2579,6 +2624,10 @@
       }
 
       if (e.key !== 'Escape') return;
+      if (paidLeaveHelpModal && !paidLeaveHelpModal.classList.contains('hidden')) {
+        closePaidLeaveHelpModal();
+        return;
+      }
       if (shortcutHelpModal && !shortcutHelpModal.classList.contains('hidden')) {
         closeShortcutHelpModal();
         return;
@@ -4498,11 +4547,6 @@
       renderNoteList();
       renderEditor();
       showToast(note.pinned ? 'ピン留めしました' : 'ピン留めを解除しました');
-    });
-
-    previewToggleBtn.addEventListener('click', () => {
-      isPreview = !isPreview;
-      renderEditor();
     });
 
     copyNoteBtn.addEventListener('click', () => {
