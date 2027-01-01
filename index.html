@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v79</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v80</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -772,7 +772,7 @@
           <span class="text-slate-400">水</span>
           <span class="text-slate-400">木</span>
           <span class="text-slate-400">金</span>
-          <span class="text-sky-400">土</span>
+          <span class="text-rose-400">土</span>
         </div>
         <div id="rfCalDaysGrid" class="grid grid-cols-7 gap-0.5 text-center"></div>
       </div>
@@ -1618,7 +1618,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v79`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v80`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2525,6 +2525,81 @@
       return { y: Number(m[1]), m: Number(m[2]) - 1, d: Number(m[3]) };
     }
 
+    const jpHolidayCache = new Map();
+    function getJapaneseHolidaysForYear(year) {
+      if (jpHolidayCache.has(year)) return jpHolidayCache.get(year);
+      const map = new Map();
+      const pad = (n) => String(n).padStart(2, '0');
+      const key = (m, d) => `${year}-${pad(m)}-${pad(d)}`;
+      const add = (m, d, name) => map.set(key(m, d), name);
+      const nthMonday = (m, nth) => {
+        const firstDow = new Date(year, m - 1, 1).getDay();
+        const firstMon = 1 + ((8 - firstDow) % 7);
+        return firstMon + (nth - 1) * 7;
+      };
+
+      // Fixed holidays (current law)
+      add(1, 1, '元日');
+      add(2, 11, '建国記念の日');
+      add(2, 23, '天皇誕生日');
+      add(4, 29, '昭和の日');
+      add(5, 3, '憲法記念日');
+      add(5, 4, 'みどりの日');
+      add(5, 5, 'こどもの日');
+      add(8, 11, '山の日');
+      add(11, 3, '文化の日');
+      add(11, 23, '勤労感謝の日');
+
+      // Happy Monday holidays
+      add(1, nthMonday(1, 2), '成人の日');
+      add(7, nthMonday(7, 3), '海の日');
+      add(9, nthMonday(9, 3), '敬老の日');
+      add(10, nthMonday(10, 2), 'スポーツの日');
+
+      // Equinox days (astronomical formula for 1980-2099)
+      if (year >= 1980 && year <= 2099) {
+        const vernal = Math.floor(20.8431 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+        const autumnal = Math.floor(23.2488 + 0.242194 * (year - 1980) - Math.floor((year - 1980) / 4));
+        add(3, vernal, '春分の日');
+        add(9, autumnal, '秋分の日');
+      }
+
+      // Citizens' holiday (国民の休日): weekday sandwiched between two holidays
+      const baseKeys = Array.from(map.keys()).sort();
+      const citizens = [];
+      for (const k of baseKeys) {
+        const dt = new Date(`${k}T00:00:00`);
+        const next1 = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + 1);
+        const next2 = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + 2);
+        const k1 = `${next1.getFullYear()}-${pad(next1.getMonth() + 1)}-${pad(next1.getDate())}`;
+        const k2 = `${next2.getFullYear()}-${pad(next2.getMonth() + 1)}-${pad(next2.getDate())}`;
+        if (!map.has(k1) && map.has(k2) && next1.getDay() !== 0 && next1.getDay() !== 6) {
+          citizens.push(k1);
+        }
+      }
+      citizens.forEach(k => map.set(k, '国民の休日'));
+
+      // Substitute holiday (振替休日): holiday on Sunday -> next non-holiday weekday
+      const allKeys = Array.from(map.keys()).sort();
+      for (const k of allKeys) {
+        const dt = new Date(`${k}T00:00:00`);
+        if (dt.getDay() === 0) {
+          let cur = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + 1);
+          while (true) {
+            const ck = `${cur.getFullYear()}-${pad(cur.getMonth() + 1)}-${pad(cur.getDate())}`;
+            if (!map.has(ck)) {
+              if (cur.getFullYear() === year) map.set(ck, '振替休日');
+              break;
+            }
+            cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 1);
+          }
+        }
+      }
+
+      jpHolidayCache.set(year, map);
+      return map;
+    }
+
     function renderRfInlineCalendar() {
       if (!rfCalDaysGrid || !rfCalMonthLabel) return;
       const isRange = pendingReminderFilterMode === 'custom_range';
@@ -2549,30 +2624,34 @@
       for (let i = 0; i < startDow; i++) {
         cells.push('<span class="h-8"></span>');
       }
+      const holidayMap = getJapaneseHolidaysForYear(rfCalViewYear);
       for (let d = 1; d <= daysInMonth; d++) {
         const dateStr = toYyyyMmDd(new Date(rfCalViewYear, rfCalViewMonth, d));
         const dow = (startDow + d - 1) % 7;
+        const holidayName = holidayMap.get(dateStr) || '';
+        const isRedDay = dow === 0 || dow === 6 || !!holidayName;
         const isToday = dateStr === todayStr;
         let cls = 'h-8 rounded-lg text-xs font-medium transition flex items-center justify-center ';
         if (!isRange) {
           if (dateStr === selDay) {
             cls += 'bg-amber-500 text-slate-950 font-bold shadow-sm';
           } else {
-            cls += dow === 0 ? 'text-rose-300 hover:bg-slate-800' : (dow === 6 ? 'text-sky-300 hover:bg-slate-800' : 'text-slate-100 hover:bg-slate-800');
+            cls += isRedDay ? 'text-rose-400 hover:bg-slate-800 font-semibold' : 'text-slate-100 hover:bg-slate-800';
           }
         } else {
           if (dateStr === rStart || dateStr === rEnd) {
             cls += 'bg-amber-500 text-slate-950 font-bold shadow-sm';
           } else if (rStart && rEnd && dateStr > rStart && dateStr < rEnd) {
-            cls += 'bg-amber-500/25 text-amber-100 hover:bg-amber-500/35';
+            cls += isRedDay ? 'bg-amber-500/25 text-rose-300 hover:bg-amber-500/35 font-semibold' : 'bg-amber-500/25 text-amber-100 hover:bg-amber-500/35';
           } else {
-            cls += dow === 0 ? 'text-rose-300 hover:bg-slate-800' : (dow === 6 ? 'text-sky-300 hover:bg-slate-800' : 'text-slate-100 hover:bg-slate-800');
+            cls += isRedDay ? 'text-rose-400 hover:bg-slate-800 font-semibold' : 'text-slate-100 hover:bg-slate-800';
           }
         }
         if (isToday && dateStr !== selDay && dateStr !== rStart && dateStr !== rEnd) {
           cls += ' ring-1 ring-amber-400/70';
         }
-        cells.push(`<button type="button" data-rf-cal-date="${dateStr}" class="${cls}">${d}</button>`);
+        const titleAttr = holidayName ? ` title="${escapeHtml(holidayName)}"` : '';
+        cells.push(`<button type="button" data-rf-cal-date="${dateStr}"${titleAttr} class="${cls}">${d}</button>`);
       }
       rfCalDaysGrid.innerHTML = cells.join('');
     }
