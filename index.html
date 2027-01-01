@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v100</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v101</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -653,6 +653,13 @@
           <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
             <span class="text-slate-200">ポップアップを閉じる ／ フィルター一括解除</span>
             <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">Esc</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 bg-slate-900/60">
+            <div>
+              <div class="text-slate-200">Vivaldiアプリ起動・前面表示（Windows）</div>
+              <div class="text-[10px] text-slate-400">※デスクトップのショートカットのプロパティで設定</div>
+            </div>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-violet-300">Ctrl</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-violet-300">Alt</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">M</kbd></span>
           </div>
         </div>
       </div>
@@ -1759,7 +1766,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v100`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v101`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -1860,7 +1867,7 @@
             </div>
           </button>`
           : `
-          <button type="button" data-note-id="${escapeHtml(n.id)}" class="${(isIOSDevice && !isSelectMode) ? 'swipe-content ' : ''}w-full text-left px-3.5 py-3 flex items-start gap-2.5 select-none border-l-2 ${
+          <button type="button" data-note-id="${escapeHtml(n.id)}" class="${(isIOSDevice && !isSelectMode) ? 'swipe-content ' : ''}w-full text-left px-3 py-1.5 flex items-start gap-2 select-none border-l-2 ${
             isSelected
               ? (isSelectMode ? 'bg-rose-950/35 border-l-rose-500' : 'bg-brand-700/25 border-l-brand-500')
               : 'hover:bg-slate-800 border-l-transparent'
@@ -1869,12 +1876,12 @@
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 ${pinIcon}
-                <h3 class="text-sm font-semibold truncate ${isSelected ? 'text-brand-100' : 'text-slate-100'}">${escapeHtml(title)}</h3>
+                <h3 class="text-[13px] leading-tight font-semibold truncate ${isSelected ? 'text-brand-100' : 'text-slate-100'}">${escapeHtml(title)}</h3>
               </div>
-              <p class="text-xs text-slate-400 truncate mt-0.5">${escapeHtml(preview)}</p>
-              <div class="flex items-center justify-between gap-2 mt-1.5">
+              <p class="text-[11px] leading-snug text-slate-400 truncate mt-0.5">${escapeHtml(preview)}</p>
+              <div class="flex items-center justify-between gap-2 mt-1">
                 <div class="flex flex-wrap items-center gap-1 min-w-0">${paidLeaveBadge}${reminderBadge}${tagBadges}</div>
-                <span class="text-[10px] text-slate-400 shrink-0">${dateText}</span>
+                <span class="text-[10px] leading-none text-slate-400 shrink-0">${dateText}</span>
               </div>
             </div>
           </button>`;
