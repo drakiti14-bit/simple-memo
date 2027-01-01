@@ -244,7 +244,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v71</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v72</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -286,14 +286,16 @@
           <div class="flex items-center gap-1.5 shrink-0">
             <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-amber-500/20 text-amber-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-amber-500/60 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
               <option value="none">🔔 指定なし</option>
-              <option value="has_reminder">🔔 すべて</option>
+              <option value="has_reminder" selected>🔔 すべて</option>
               <option value="today">今日</option>
               <option value="today_tomorrow">今日と明日</option>
-              <option value="next_3d" selected>今日から3日</option>
+              <option value="next_3d">今日から3日</option>
               <option value="next_7d">今日から7日</option>
               <option value="next_weekend">次の土日</option>
               <option value="next_next_weekend">次の次の土日</option>
               <option value="day_8_14">8日目から14日目</option>
+              <option value="custom_day">カレンダーから選択（1日）</option>
+              <option value="custom_range">カレンダーから選択（期間）</option>
             </select>
             <button id="tagReorderBtn" type="button" title="タグの並び替え画面を開く" class="inline-flex items-center gap-1 text-[11px] font-medium bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white rounded-md px-2 py-1 border border-slate-700 transition cursor-pointer shrink-0">
               <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line></svg>
@@ -306,6 +308,13 @@
             <option value="updated_desc">更新日（新しい順）</option>
             <option value="updated_asc">更新日（古い順）</option>
           </select>
+        </div>
+        <div id="reminderFilterCustomBar" class="hidden mt-1.5 flex items-center justify-between gap-2 px-2 py-1 rounded-md bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200">
+          <button id="reminderFilterCustomEditBtn" type="button" class="flex items-center gap-1.5 min-w-0 flex-1 text-left hover:text-amber-100 transition truncate" title="日付・期間を変更">
+            <svg class="w-3 h-3 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <span id="reminderFilterCustomLabel" class="truncate"></span>
+          </button>
+          <button id="reminderFilterCustomClearBtn" type="button" class="text-amber-300/80 hover:text-white px-1 leading-none shrink-0" title="期間指定を解除（すべてに戻す）" aria-label="期間指定を解除">×</button>
         </div>
 
         <!-- Bulk Selection Bar -->
@@ -711,6 +720,36 @@
     </div>
   </div>
 
+  <!-- Reminder Filter Calendar Modal -->
+  <div id="reminderFilterCalendarModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <h2 id="reminderFilterCalendarTitle" class="text-base font-semibold text-slate-100">リマインダー日で絞り込み</h2>
+        <button id="closeReminderFilterCalendarBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-200">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div id="reminderFilterDayFields" class="mb-4">
+        <label for="reminderFilterDayInput" class="block text-xs text-slate-300 mb-1.5">表示する日付</label>
+        <input id="reminderFilterDayInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+      </div>
+      <div id="reminderFilterRangeFields" class="hidden mb-4 space-y-3">
+        <div>
+          <label for="reminderFilterRangeStartInput" class="block text-xs text-slate-300 mb-1.5">開始日</label>
+          <input id="reminderFilterRangeStartInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+        </div>
+        <div>
+          <label for="reminderFilterRangeEndInput" class="block text-xs text-slate-300 mb-1.5">終了日</label>
+          <input id="reminderFilterRangeEndInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+        </div>
+      </div>
+      <div class="flex items-center justify-end gap-2">
+        <button id="cancelReminderFilterCalendarBtn" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">キャンセル</button>
+        <button id="applyReminderFilterCalendarBtn" type="button" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition">適用</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Rename Tag Modal -->
   <div id="renameTagModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
@@ -846,7 +885,12 @@
     let searchQuery = '';
     let activeFilter = 'all';
     let sortBy = 'created_desc';
-    let reminderFilter = 'next_3d';
+    let reminderFilter = 'has_reminder';
+    let reminderFilterCustomDay = '';
+    let reminderFilterCustomStart = '';
+    let reminderFilterCustomEnd = '';
+    let pendingReminderFilterMode = null;
+    let prevReminderFilterBeforeModal = 'has_reminder';
     let isPreview = false;
     const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isIOSDevice) { const tvb = document.getElementById('topVersionBadge'); if (tvb) tvb.classList.remove('md:hidden'); }
@@ -1299,6 +1343,28 @@
           start = dayStart(nextSatOffset + 7); end = dayEnd(nextSatOffset + 8); break;
         case 'day_8_14':
           start = dayStart(7); end = dayEnd(13); break;
+        case 'custom_day': {
+          const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(reminderFilterCustomDay || '').trim());
+          if (!m) return true;
+          const y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+          start = new Date(y, mo, d, 0, 0, 0, 0).getTime();
+          end = new Date(y, mo, d, 23, 59, 59, 999).getTime();
+          break;
+        }
+        case 'custom_range': {
+          const ms = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(reminderFilterCustomStart || '').trim());
+          const me = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(reminderFilterCustomEnd || '').trim());
+          if (!ms || !me) return true;
+          let sTs = new Date(Number(ms[1]), Number(ms[2]) - 1, Number(ms[3]), 0, 0, 0, 0).getTime();
+          let eTs = new Date(Number(me[1]), Number(me[2]) - 1, Number(me[3]), 23, 59, 59, 999).getTime();
+          if (sTs > eTs) {
+            const tmp = sTs;
+            sTs = new Date(Number(me[1]), Number(me[2]) - 1, Number(me[3]), 0, 0, 0, 0).getTime();
+            eTs = new Date(Number(ms[1]), Number(ms[2]) - 1, Number(ms[3]), 23, 59, 59, 999).getTime();
+          }
+          start = sTs; end = eTs;
+          break;
+        }
         default:
           return true;
       }
@@ -1423,12 +1489,15 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v71`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v72`;
 
       const listSig = JSON.stringify({
         activeFilter,
         sortBy,
         reminderFilter,
+        reminderFilterCustomDay,
+        reminderFilterCustomStart,
+        reminderFilterCustomEnd,
         isSelectMode,
         selected: isSelectMode ? Array.from(selectedNoteIds).sort() : [],
         items: list.map(n => [n.id, n.pinned, n.trashed, n.createdAt, n.updatedAt, (n.tags || []).slice(0, 3), (n.content || '').slice(0, 140), n.reminder ? [n.reminder.at, n.reminder.repeatDays || 0, n.reminder.repeatRule || null, n.reminder.notifiedAt || 0] : null])
@@ -2233,9 +2302,35 @@
       renderNoteList();
     });
 
-    if (reminderFilterSelect) {
-      reminderFilterSelect.addEventListener('change', (e) => {
-        reminderFilter = e.target.value || 'none';
+    const reminderFilterCustomBar = document.getElementById('reminderFilterCustomBar');
+    const reminderFilterCustomEditBtn = document.getElementById('reminderFilterCustomEditBtn');
+    const reminderFilterCustomLabel = document.getElementById('reminderFilterCustomLabel');
+    const reminderFilterCustomClearBtn = document.getElementById('reminderFilterCustomClearBtn');
+    const reminderFilterCalendarModal = document.getElementById('reminderFilterCalendarModal');
+    const reminderFilterCalendarTitle = document.getElementById('reminderFilterCalendarTitle');
+    const closeReminderFilterCalendarBtn = document.getElementById('closeReminderFilterCalendarBtn');
+    const cancelReminderFilterCalendarBtn = document.getElementById('cancelReminderFilterCalendarBtn');
+    const applyReminderFilterCalendarBtn = document.getElementById('applyReminderFilterCalendarBtn');
+    const reminderFilterDayFields = document.getElementById('reminderFilterDayFields');
+    const reminderFilterRangeFields = document.getElementById('reminderFilterRangeFields');
+    const reminderFilterDayInput = document.getElementById('reminderFilterDayInput');
+    const reminderFilterRangeStartInput = document.getElementById('reminderFilterRangeStartInput');
+    const reminderFilterRangeEndInput = document.getElementById('reminderFilterRangeEndInput');
+
+    function toYyyyMmDd(d) {
+      const p = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+
+    function formatShortJpDate(yyyyMmDd) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(yyyyMmDd || '').trim());
+      if (!m) return '';
+      return `${m[1]}/${m[2]}/${m[3]}`;
+    }
+
+    function syncReminderFilterUI() {
+      if (reminderFilterSelect) {
+        reminderFilterSelect.value = reminderFilter;
         const isActive = reminderFilter !== 'none';
         reminderFilterSelect.classList.toggle('bg-amber-500/20', isActive);
         reminderFilterSelect.classList.toggle('text-amber-300', isActive);
@@ -2243,12 +2338,123 @@
         reminderFilterSelect.classList.toggle('bg-slate-800', !isActive);
         reminderFilterSelect.classList.toggle('text-slate-300', !isActive);
         reminderFilterSelect.classList.toggle('border-slate-700', !isActive);
-        const visible = getFilteredNotes();
-        if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
-          activeNoteId = visible.length > 0 ? visible[0].id : null;
+      }
+      if (reminderFilterCustomBar && reminderFilterCustomLabel) {
+        if (reminderFilter === 'custom_day' && reminderFilterCustomDay) {
+          reminderFilterCustomLabel.textContent = formatShortJpDate(reminderFilterCustomDay);
+          reminderFilterCustomBar.classList.remove('hidden');
+        } else if (reminderFilter === 'custom_range' && reminderFilterCustomStart && reminderFilterCustomEnd) {
+          reminderFilterCustomLabel.textContent = `${formatShortJpDate(reminderFilterCustomStart)} 〜 ${formatShortJpDate(reminderFilterCustomEnd)}`;
+          reminderFilterCustomBar.classList.remove('hidden');
+        } else {
+          reminderFilterCustomBar.classList.add('hidden');
         }
-        renderNoteList();
-        renderEditor();
+      }
+    }
+
+    function applyReminderFilterChange() {
+      syncReminderFilterUI();
+      const visible = getFilteredNotes();
+      if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
+        activeNoteId = visible.length > 0 ? visible[0].id : null;
+      }
+      lastListSig = '';
+      renderNoteList();
+      renderEditor();
+    }
+
+    function openReminderFilterCalendarModal(mode) {
+      pendingReminderFilterMode = mode;
+      const now = new Date();
+      const todayStr = toYyyyMmDd(now);
+      const nextWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
+      const nextWeekStr = toYyyyMmDd(nextWeek);
+      const isRange = mode === 'custom_range';
+      if (reminderFilterCalendarTitle) {
+        reminderFilterCalendarTitle.textContent = isRange ? 'リマインダー期間で絞り込み' : 'リマインダー日で絞り込み（1日）';
+      }
+      if (reminderFilterDayFields) reminderFilterDayFields.classList.toggle('hidden', isRange);
+      if (reminderFilterRangeFields) reminderFilterRangeFields.classList.toggle('hidden', !isRange);
+      if (isRange) {
+        if (reminderFilterRangeStartInput) reminderFilterRangeStartInput.value = reminderFilterCustomStart || todayStr;
+        if (reminderFilterRangeEndInput) reminderFilterRangeEndInput.value = reminderFilterCustomEnd || nextWeekStr;
+      } else {
+        if (reminderFilterDayInput) reminderFilterDayInput.value = reminderFilterCustomDay || todayStr;
+      }
+      if (reminderFilterCalendarModal) reminderFilterCalendarModal.classList.remove('hidden');
+    }
+
+    function closeReminderFilterCalendarModal(restorePrev = false) {
+      if (reminderFilterCalendarModal) reminderFilterCalendarModal.classList.add('hidden');
+      if (restorePrev && prevReminderFilterBeforeModal) {
+        reminderFilter = prevReminderFilterBeforeModal;
+        syncReminderFilterUI();
+      }
+      pendingReminderFilterMode = null;
+    }
+
+    if (reminderFilterSelect) {
+      reminderFilterSelect.addEventListener('change', (e) => {
+        const nextMode = e.target.value || 'none';
+        if (nextMode === 'custom_day' || nextMode === 'custom_range') {
+          prevReminderFilterBeforeModal = reminderFilter;
+          openReminderFilterCalendarModal(nextMode);
+          return;
+        }
+        reminderFilter = nextMode;
+        applyReminderFilterChange();
+      });
+    }
+    if (reminderFilterCustomEditBtn) {
+      reminderFilterCustomEditBtn.addEventListener('click', () => {
+        if (reminderFilter === 'custom_day' || reminderFilter === 'custom_range') {
+          prevReminderFilterBeforeModal = reminderFilter;
+          openReminderFilterCalendarModal(reminderFilter);
+        }
+      });
+    }
+    if (reminderFilterCustomClearBtn) {
+      reminderFilterCustomClearBtn.addEventListener('click', () => {
+        reminderFilter = 'has_reminder';
+        applyReminderFilterChange();
+      });
+    }
+    if (closeReminderFilterCalendarBtn) closeReminderFilterCalendarBtn.addEventListener('click', () => closeReminderFilterCalendarModal(true));
+    if (cancelReminderFilterCalendarBtn) cancelReminderFilterCalendarBtn.addEventListener('click', () => closeReminderFilterCalendarModal(true));
+    if (reminderFilterCalendarModal) {
+      reminderFilterCalendarModal.addEventListener('click', (e) => {
+        if (e.target === reminderFilterCalendarModal) closeReminderFilterCalendarModal(true);
+      });
+    }
+    if (applyReminderFilterCalendarBtn) {
+      applyReminderFilterCalendarBtn.addEventListener('click', () => {
+        const mode = pendingReminderFilterMode;
+        if (mode === 'custom_day') {
+          const val = (reminderFilterDayInput && reminderFilterDayInput.value) || '';
+          if (!val) {
+            showToast('日付を選択してください');
+            return;
+          }
+          reminderFilterCustomDay = val;
+          reminderFilter = 'custom_day';
+        } else if (mode === 'custom_range') {
+          let sVal = (reminderFilterRangeStartInput && reminderFilterRangeStartInput.value) || '';
+          let eVal = (reminderFilterRangeEndInput && reminderFilterRangeEndInput.value) || '';
+          if (!sVal || !eVal) {
+            showToast('開始日と終了日を選択してください');
+            return;
+          }
+          if (sVal > eVal) {
+            const tmp = sVal;
+            sVal = eVal;
+            eVal = tmp;
+          }
+          reminderFilterCustomStart = sVal;
+          reminderFilterCustomEnd = eVal;
+          reminderFilter = 'custom_range';
+        }
+        closeReminderFilterCalendarModal(false);
+        applyReminderFilterChange();
       });
     }
 
