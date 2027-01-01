@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v109</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v110</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -477,14 +477,19 @@
         </div>
 
         <!-- Bottom Reminder Date Bar (iOS & PC) -->
-        <div id="editorReminderBar" class="hidden px-4 sm:px-6 py-2 border-t border-slate-800 bg-slate-900/50 shrink-0">
-          <button id="editorReminderBarBtn" type="button" title="クリックでリマインダー設定を開く" class="w-full flex items-center justify-between gap-2 text-left group">
+        <div id="editorReminderBar" class="hidden px-4 sm:px-6 py-2 border-t border-slate-800 bg-slate-900/50 shrink-0 select-none">
+          <div class="flex items-center justify-between gap-2">
             <div class="flex items-center flex-wrap gap-1.5 min-w-0">
-              <span id="editorReminderBadge" class="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30"></span>
+              <span id="editorReminderChip" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                <button id="editorReminderBarBtn" type="button" title="クリックで詳細設定／右クリック(iOS長押し)で日程変更" class="inline-flex items-center gap-1 text-left focus:outline-none hover:underline">
+                  <span id="editorReminderBadge"></span>
+                </button>
+                <button id="editorReminderRemoveBtn" type="button" title="リマインダーを削除" class="ml-0.5 px-0.5 text-amber-200/80 hover:text-rose-400 focus:outline-none font-bold leading-none">×</button>
+              </span>
               <span id="editorReminderPaidLeaveBadge" class="hidden inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold leading-none">有休</span>
             </div>
-            <span class="text-[11px] text-slate-400 group-hover:text-amber-300 shrink-0 transition">変更</span>
-          </button>
+            <button id="editorReminderChangeLinkBtn" type="button" title="リマインダー設定を開く" class="text-[11px] text-slate-400 hover:text-amber-300 shrink-0 transition">変更</button>
+          </div>
         </div>
 
         <!-- Bottom Tag Bar -->
@@ -1820,7 +1825,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v109`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v110`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2205,8 +2210,14 @@
       }
       autoResizeMobileTextarea();
 
-      pinNoteBtn.classList.toggle('text-brand-100', !!note.pinned);
-      pinNoteBtn.classList.toggle('bg-brand-700/30', !!note.pinned);
+      pinNoteBtn.classList.toggle('text-white', !!note.pinned);
+      pinNoteBtn.classList.toggle('bg-sky-500', !!note.pinned);
+      pinNoteBtn.classList.toggle('hover:bg-sky-400', !!note.pinned);
+      pinNoteBtn.classList.toggle('ring-1', !!note.pinned);
+      pinNoteBtn.classList.toggle('ring-sky-300/80', !!note.pinned);
+      pinNoteBtn.classList.toggle('shadow-sm', !!note.pinned);
+      pinNoteBtn.classList.toggle('shadow-sky-500/40', !!note.pinned);
+      pinNoteBtn.classList.toggle('text-slate-400', !note.pinned);
       const hasRem = !!(note.reminder && note.reminder.at && !note.reminder.notifiedAt);
       const hasAnyRem = !!(note.reminder && note.reminder.at);
       if (reminderNoteBtn) {
@@ -2227,10 +2238,13 @@
             : `${remD.getFullYear()}/${p2(remD.getMonth() + 1)}/${p2(remD.getDate())}(${dowNames[remD.getDay()]}) ${p2(remD.getHours())}:${p2(remD.getMinutes())}`;
           const rlbl = typeof formatRepeatRuleShort === 'function' ? formatRepeatRuleShort(note.reminder) : '';
           editorReminderBadge.textContent = `🔔 ${dtStr}${rlbl ? `  ↻${rlbl}` : ''}`;
-          if (note.reminder.notifiedAt) {
-            editorReminderBadge.className = 'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700';
-          } else {
-            editorReminderBadge.className = 'inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30';
+          const editorReminderChip = document.getElementById('editorReminderChip');
+          if (editorReminderChip) {
+            if (note.reminder.notifiedAt) {
+              editorReminderChip.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-md bg-slate-800 text-slate-400 border border-slate-700';
+            } else {
+              editorReminderChip.className = 'inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30';
+            }
           }
           if (editorReminderPaidLeaveBadge) {
             const pl = typeof getPaidLeaveLabelForTimestamp === 'function' ? getPaidLeaveLabelForTimestamp(note.reminder.at) : '';
@@ -7165,11 +7179,92 @@
     noteListEl.addEventListener('touchend', cancelNoteLongPress, { passive: true });
     noteListEl.addEventListener('touchcancel', cancelNoteLongPress, { passive: true });
 
+    const editorReminderBarEl = document.getElementById('editorReminderBar');
     const editorReminderBarBtn = document.getElementById('editorReminderBarBtn');
+    const editorReminderRemoveBtn = document.getElementById('editorReminderRemoveBtn');
+    const editorReminderChangeLinkBtn = document.getElementById('editorReminderChangeLinkBtn');
+    let lastEditorRemLongPressAt = 0;
+
     if (editorReminderBarBtn) {
       editorReminderBarBtn.addEventListener('click', () => {
+        if (Date.now() - lastEditorRemLongPressAt < 650) return;
         if (reminderNoteBtn) reminderNoteBtn.click();
       });
+    }
+    if (editorReminderChangeLinkBtn) {
+      editorReminderChangeLinkBtn.addEventListener('click', () => {
+        if (reminderNoteBtn) reminderNoteBtn.click();
+      });
+    }
+    if (editorReminderRemoveBtn) {
+      editorReminderRemoveBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const note = notes.find(n => n && n.id === activeNoteId && !n.trashed);
+        if (!note || !note.reminder) return;
+        note.reminder = null;
+        note.updatedAt = Date.now();
+        await persistNote(note);
+        if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
+        lastFilterSig = '';
+        lastListSig = '';
+        renderFilters();
+        renderNoteList();
+        renderEditor(true);
+        showToast('リマインダーを削除しました');
+      });
+    }
+    if (editorReminderBarEl) {
+      // PC: right-click -> reschedule/action modal
+      editorReminderBarEl.addEventListener('contextmenu', (e) => {
+        if (e.target && e.target.closest('#editorReminderRemoveBtn')) return;
+        if (!activeNoteId) return;
+        const note = notes.find(n => n && n.id === activeNoteId && !n.trashed && n.reminder && n.reminder.at);
+        if (!note) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (typeof openRecurringNoteActionModal === 'function') {
+          openRecurringNoteActionModal(note.id);
+        }
+      });
+
+      // iOS / touch: long-press -> reschedule/action modal
+      let editorRemTouchTimer = null;
+      let editorRemTouchStartX = 0;
+      let editorRemTouchStartY = 0;
+      editorReminderBarEl.addEventListener('touchstart', (e) => {
+        if (e.target && e.target.closest('#editorReminderRemoveBtn')) return;
+        if (!e.touches || e.touches.length !== 1 || !activeNoteId) return;
+        const note = notes.find(n => n && n.id === activeNoteId && !n.trashed && n.reminder && n.reminder.at);
+        if (!note) return;
+        editorRemTouchStartX = e.touches[0].clientX;
+        editorRemTouchStartY = e.touches[0].clientY;
+        clearTimeout(editorRemTouchTimer);
+        editorRemTouchTimer = setTimeout(() => {
+          editorRemTouchTimer = null;
+          lastEditorRemLongPressAt = Date.now();
+          if (typeof openRecurringNoteActionModal === 'function') {
+            openRecurringNoteActionModal(note.id);
+          }
+        }, 450);
+      }, { passive: true });
+      editorReminderBarEl.addEventListener('touchmove', (e) => {
+        if (!editorRemTouchTimer || !e.touches || e.touches.length !== 1) return;
+        const dx = Math.abs(e.touches[0].clientX - editorRemTouchStartX);
+        const dy = Math.abs(e.touches[0].clientY - editorRemTouchStartY);
+        if (dx > 10 || dy > 10) {
+          clearTimeout(editorRemTouchTimer);
+          editorRemTouchTimer = null;
+        }
+      }, { passive: true });
+      const cancelEditorRemTouch = () => {
+        if (editorRemTouchTimer) {
+          clearTimeout(editorRemTouchTimer);
+          editorRemTouchTimer = null;
+        }
+      };
+      editorReminderBarEl.addEventListener('touchend', cancelEditorRemTouch, { passive: true });
+      editorReminderBarEl.addEventListener('touchcancel', cancelEditorRemTouch, { passive: true });
     }
     reminderNoteBtn.addEventListener('click', openReminderModal);
     closeReminderModalBtn.addEventListener('click', closeReminderModal);
