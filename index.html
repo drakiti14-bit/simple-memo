@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v93</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v94</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1612,14 +1612,25 @@
           return true;
         })
         .sort((a, b) => {
-          if (activeFilter !== 'trash' && Boolean(a.pinned) !== Boolean(b.pinned)) {
-            return a.pinned ? -1 : 1;
-          }
-          if (activeFilter !== 'trash' && isGtdReminderMode(reminderFilter)) {
-            const aRem = (a.reminder && a.reminder.at) ? Number(a.reminder.at) : Number.MAX_SAFE_INTEGER;
-            const bRem = (b.reminder && b.reminder.at) ? Number(b.reminder.at) : Number.MAX_SAFE_INTEGER;
-            if (aRem !== bRem) return aRem - bRem;
-            return (b.updatedAt || 0) - (a.updatedAt || 0);
+          if (activeFilter !== 'trash') {
+            if (isGtdReminderMode(reminderFilter)) {
+              if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+                return a.pinned ? -1 : 1;
+              }
+              const aRem = (a.reminder && a.reminder.at) ? Number(a.reminder.at) : Number.MAX_SAFE_INTEGER;
+              const bRem = (b.reminder && b.reminder.at) ? Number(b.reminder.at) : Number.MAX_SAFE_INTEGER;
+              if (aRem !== bRem) return aRem - bRem;
+              return (b.updatedAt || 0) - (a.updatedAt || 0);
+            } else {
+              const aHasRem = Boolean(a.reminder && a.reminder.at);
+              const bHasRem = Boolean(b.reminder && b.reminder.at);
+              if (aHasRem !== bHasRem) {
+                return aHasRem ? 1 : -1;
+              }
+              if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+                return a.pinned ? -1 : 1;
+              }
+            }
           }
           const aCreated = a.createdAt || a.updatedAt || 0;
           const bCreated = b.createdAt || b.updatedAt || 0;
@@ -1707,7 +1718,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v93`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v94`;
 
       const listSig = JSON.stringify({
         activeFilter,
