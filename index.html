@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v84</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v85</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1639,7 +1639,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v84`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v85`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2351,20 +2351,58 @@
         closeDataModal();
         return;
       }
-      if (activeFilter.startsWith('tag:')) {
+      if (driveFolderPickerModal && !driveFolderPickerModal.classList.contains('hidden')) {
+        closeDriveFolderPicker();
+        return;
+      }
+      if (driveAttachModal && !driveAttachModal.classList.contains('hidden')) {
+        closeDriveAttachModal();
+        return;
+      }
+      if (reminderFilterCalendarModal && !reminderFilterCalendarModal.classList.contains('hidden')) {
+        closeReminderFilterCalendarModal(true);
+        return;
+      }
+      if (recurringNoteActionModal && !recurringNoteActionModal.classList.contains('hidden')) {
+        closeRecurringNoteActionModal();
+        return;
+      }
+      const hadTag = activeFilter.startsWith('tag:');
+      const hadSearch = (searchQuery && searchQuery.length > 0) || (searchInput && searchInput.value.length > 0);
+      const hadBell = reminderFilter !== 'none';
+      const hadAttach = attachmentFilter !== 'all';
+      if (hadTag || hadSearch || hadBell || hadAttach) {
         e.preventDefault();
-        activeFilter = 'all';
-        updateFilterSelection();
+        if (hadTag) {
+          activeFilter = 'all';
+          updateFilterSelection();
+          try {
+            filterBarEl.scrollTo({ top: 0, behavior: 'smooth' });
+          } catch (err) {}
+        }
+        if (hadSearch) {
+          searchQuery = '';
+          if (searchInput) searchInput.value = '';
+          if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
+        }
+        if (hadBell) {
+          reminderFilter = 'none';
+          if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+        }
+        if (hadAttach) {
+          attachmentFilter = 'all';
+          if (typeof syncAttachmentFilterUI === 'function') syncAttachmentFilterUI();
+        }
+        lastFilterSig = '';
+        lastListSig = '';
         const visible = getFilteredNotes();
         if (!activeNoteId || !visible.some(n => n.id === activeNoteId)) {
           activeNoteId = visible.length > 0 ? visible[0].id : null;
         }
+        renderFilters();
         renderNoteList();
         renderEditor(true);
-        try {
-          filterBarEl.scrollTo({ top: 0, behavior: 'smooth' });
-        } catch (err) {}
-        showToast('タグフィルターを解除しました');
+        showToast('フィルターをすべて解除しました');
       }
     });
 
