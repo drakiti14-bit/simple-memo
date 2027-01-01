@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v101</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v102</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -267,12 +267,15 @@
 
       <!-- Search Input & Filters -->
       <div class="px-3 py-2.5 border-b border-slate-800 bg-slate-900">
-        <form id="searchForm" action="javascript:void(0)" class="relative flex items-center">
-          <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="メモ・タグを検索..." class="w-full pl-9 pr-8 py-1.5 text-sm rounded-lg bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-slate-900 focus:outline-none transition" />
-          <button id="clearSearchBtn" type="button" class="hidden absolute right-2 p-1 text-slate-400 hover:text-slate-200" title="検索をクリア">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </button>
+        <form id="searchForm" action="javascript:void(0)" class="flex items-center gap-1.5">
+          <div class="relative flex items-center flex-1 min-w-0">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+            <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="メモ・タグを検索..." class="w-full pl-9 pr-8 py-1.5 text-sm rounded-lg bg-slate-800 border border-transparent focus:border-brand-500 focus:bg-slate-900 focus:outline-none transition" />
+            <button id="clearSearchBtn" type="button" class="hidden absolute right-2 p-1 text-slate-400 hover:text-slate-200" title="検索をクリア">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+          <button id="runSearchBtn" type="submit" title="検索を実行" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-600 active:scale-95 text-white text-xs font-semibold transition">検索</button>
         </form>
 
         <!-- View Tabs (All / Trash) & Tags -->
@@ -1653,9 +1656,10 @@
             if (attachmentFilter === 'none' && Array.isArray(n.attachments) && n.attachments.length > 0) return false;
           }
           if (q) {
-            const inContent = (n.content || '').toLowerCase().includes(q);
-            const inTags = (n.tags || []).some(t => t.toLowerCase().includes(q));
-            return inContent || inTags;
+            const terms = q.split(/[\s\u3000]+/).filter(Boolean);
+            const contentLower = (n.content || '').toLowerCase();
+            const tagsLower = (n.tags || []).map(t => String(t).toLowerCase());
+            return terms.every(term => contentLower.includes(term) || tagsLower.some(t => t.includes(term)));
           }
           return true;
         })
@@ -1766,10 +1770,11 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v101`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v102`;
 
       const listSig = JSON.stringify({
         activeFilter,
+        searchQuery,
         sortBy,
         reminderFilter,
         attachmentFilter,
@@ -2765,31 +2770,60 @@
       });
     }
 
+    function executeSearch({ commit = false } = {}) {
+      searchQuery = searchInput ? searchInput.value : '';
+      if (clearSearchBtn) clearSearchBtn.classList.toggle('hidden', !searchQuery);
+      lastListSig = '';
+      renderNoteList();
+      if (commit) {
+        try {
+          noteListEl.scrollTop = 0;
+          sidebarPanel.scrollTop = 0;
+        } catch (err) {}
+        const matched = getFilteredNotes();
+        if (window.innerWidth >= 768 && matched.length > 0 && !matched.some(n => n.id === activeNoteId)) {
+          selectNote(matched[0].id, false);
+        } else if (window.innerWidth >= 768 && matched.length === 0) {
+          renderEditor();
+        }
+        const trimmed = searchQuery.trim();
+        if (trimmed) {
+          showToast(matched.length > 0 ? `「${trimmed}」で${matched.length}件ヒット` : `「${trimmed}」に一致するメモはありません`);
+        }
+        if (window.innerWidth < 768 && searchInput) searchInput.blur();
+      }
+    }
+
     let isSearchComposing = false;
     searchInput.addEventListener('compositionstart', () => {
       isSearchComposing = true;
     });
     searchInput.addEventListener('compositionend', () => {
       isSearchComposing = false;
+      executeSearch({ commit: false });
     });
 
-    searchInput.addEventListener('input', (e) => {
-      searchQuery = e.target.value;
-      clearSearchBtn.classList.toggle('hidden', !searchQuery);
-      renderNoteList();
+    searchInput.addEventListener('input', () => {
+      executeSearch({ commit: false });
+    });
+    searchInput.addEventListener('change', () => {
+      executeSearch({ commit: false });
+    });
+    searchInput.addEventListener('search', () => {
+      executeSearch({ commit: false });
     });
 
     if (searchForm) {
       searchForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        searchInput.blur();
+        executeSearch({ commit: true });
       });
     }
 
     searchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !isSearchComposing && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
-        searchInput.blur();
+        executeSearch({ commit: true });
       }
     });
 
