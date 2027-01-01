@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v98</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v99</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -289,13 +289,10 @@
             <select id="reminderFilterSelect" aria-label="リマインダー期間で絞り込み" title="リマインダー期間で絞り込み" class="text-[11px] font-medium bg-amber-500/20 text-amber-300 hover:bg-slate-700 rounded-md px-1.5 py-1 border border-amber-500/60 focus:outline-none focus:border-amber-500 transition cursor-pointer shrink-0 max-w-[116px]">
               <option value="none">🔔 指定なし</option>
               <option value="no_reminder">🔔 なし</option>
-              <option value="has_reminder" selected>🔔 あり</option>
+              <option value="has_reminder">🔔 あり</option>
               <option value="past_and_today">過去含今日</option>
-              <option value="today">今日</option>
-              <option value="past_and_today_tomorrow">過去含今日と明日</option>
-              <option value="today_tomorrow">今日と明日</option>
-              <option value="next_3d">今日から3日</option>
-              <option value="next_7d">今日から7日</option>
+              <option value="past_and_next_3d">過去含今日から3日</option>
+              <option value="past_and_next_7d" selected>過去含今日から7日</option>
               <option value="next_weekend">次の土日</option>
               <option value="next_next_weekend">次の次の土日</option>
               <option value="day_8_14">8日目から14日目</option>
@@ -1129,14 +1126,14 @@
     let searchQuery = '';
     let activeFilter = 'all';
     let sortBy = 'created_desc';
-    let reminderFilter = 'has_reminder';
+    let reminderFilter = 'past_and_next_7d';
     let attachmentFilter = 'all';
     let reminderFilterCustomDay = '';
     let reminderFilterCustomStart = '';
     let reminderFilterCustomEnd = '';
     let pendingReminderFilterMode = null;
     let pendingRescheduleNoteId = null;
-    let prevReminderFilterBeforeModal = 'has_reminder';
+    let prevReminderFilterBeforeModal = 'past_and_next_7d';
     const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     if (isIOSDevice) { const tvb = document.getElementById('topVersionBadge'); if (tvb) tvb.classList.remove('md:hidden'); }
     let openSwipeRow = null;
@@ -1592,16 +1589,10 @@
       switch (mode) {
         case 'past_and_today':
           start = -Infinity; end = dayEnd(0); break;
-        case 'today':
-          start = dayStart(0); end = dayEnd(0); break;
-        case 'past_and_today_tomorrow':
-          start = -Infinity; end = dayEnd(1); break;
-        case 'today_tomorrow':
-          start = dayStart(0); end = dayEnd(1); break;
-        case 'next_3d':
-          start = dayStart(0); end = dayEnd(2); break;
-        case 'next_7d':
-          start = dayStart(0); end = dayEnd(6); break;
+        case 'past_and_next_3d':
+          start = -Infinity; end = dayEnd(2); break;
+        case 'past_and_next_7d':
+          start = -Infinity; end = dayEnd(6); break;
         case 'next_weekend':
           start = dayStart(nextSatOffset); end = dayEnd(nextSatOffset + 1); break;
         case 'next_next_weekend':
@@ -1768,7 +1759,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v98`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v99`;
 
       const listSig = JSON.stringify({
         activeFilter,
