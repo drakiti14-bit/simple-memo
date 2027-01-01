@@ -49,6 +49,7 @@
       background-color: #0f172a;
       color: #f1f5f9;
     }
+    input[type="date"] { color-scheme: dark; }
     * { box-sizing: border-box; }
     html, body { height: 100%; margin: 0; overflow: hidden; background-color: #020617; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -245,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v75</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v77</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -753,18 +754,39 @@
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
-      <div id="reminderFilterDayFields" class="mb-4">
-        <label for="reminderFilterDayInput" class="block text-xs text-slate-300 mb-1.5">表示する日付</label>
-        <input id="reminderFilterDayInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+      <div id="reminderFilterInlineCalendar" class="mb-3 p-3 rounded-xl bg-slate-950/90 border border-slate-800">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <button id="rfCalPrevMonthBtn" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold flex items-center justify-center transition" aria-label="前の月">‹</button>
+          <div class="flex items-center gap-2">
+            <span id="rfCalMonthLabel" class="text-xs font-semibold text-slate-100 tabular-nums"></span>
+            <button id="rfCalTodayBtn" type="button" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-medium text-amber-300 transition">今日</button>
+          </div>
+          <button id="rfCalNextMonthBtn" type="button" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-bold flex items-center justify-center transition" aria-label="次の月">›</button>
+        </div>
+        <p id="rfCalHintLabel" class="text-[10px] text-slate-400 text-center mb-2"></p>
+        <div class="grid grid-cols-7 gap-0.5 text-center text-[10px] font-medium mb-1">
+          <span class="text-rose-400">日</span>
+          <span class="text-slate-400">月</span>
+          <span class="text-slate-400">火</span>
+          <span class="text-slate-400">水</span>
+          <span class="text-slate-400">木</span>
+          <span class="text-slate-400">金</span>
+          <span class="text-sky-400">土</span>
+        </div>
+        <div id="rfCalDaysGrid" class="grid grid-cols-7 gap-0.5 text-center"></div>
       </div>
-      <div id="reminderFilterRangeFields" class="hidden mb-4 space-y-3">
+      <div id="reminderFilterDayFields" class="mb-4">
+        <label for="reminderFilterDayInput" class="block text-[11px] text-slate-400 mb-1">表示する日付（直接入力も可）</label>
+        <input id="reminderFilterDayInput" type="date" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+      </div>
+      <div id="reminderFilterRangeFields" class="hidden mb-4 grid grid-cols-2 gap-2">
         <div>
-          <label for="reminderFilterRangeStartInput" class="block text-xs text-slate-300 mb-1.5">開始日</label>
-          <input id="reminderFilterRangeStartInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+          <label for="reminderFilterRangeStartInput" class="block text-[11px] text-slate-400 mb-1">開始日</label>
+          <input id="reminderFilterRangeStartInput" type="date" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-500" />
         </div>
         <div>
-          <label for="reminderFilterRangeEndInput" class="block text-xs text-slate-300 mb-1.5">終了日</label>
-          <input id="reminderFilterRangeEndInput" type="date" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-amber-500" />
+          <label for="reminderFilterRangeEndInput" class="block text-[11px] text-slate-400 mb-1">終了日</label>
+          <input id="reminderFilterRangeEndInput" type="date" class="w-full px-2.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 text-xs focus:outline-none focus:border-amber-500" />
         </div>
       </div>
       <div class="flex items-center justify-end gap-2">
@@ -1590,7 +1612,7 @@
 
     function renderNoteList() {
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v75`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v77`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2480,8 +2502,158 @@
       renderEditor();
     }
 
+    const rfCalPrevMonthBtn = document.getElementById('rfCalPrevMonthBtn');
+    const rfCalNextMonthBtn = document.getElementById('rfCalNextMonthBtn');
+    const rfCalTodayBtn = document.getElementById('rfCalTodayBtn');
+    const rfCalMonthLabel = document.getElementById('rfCalMonthLabel');
+    const rfCalHintLabel = document.getElementById('rfCalHintLabel');
+    const rfCalDaysGrid = document.getElementById('rfCalDaysGrid');
+    let rfCalViewYear = new Date().getFullYear();
+    let rfCalViewMonth = new Date().getMonth();
+    let rfCalRangeStep = 0; // 0 = pick start, 1 = pick end
+
+    function parseYyyyMmDdLocal(str) {
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(str || '').trim());
+      if (!m) return null;
+      return { y: Number(m[1]), m: Number(m[2]) - 1, d: Number(m[3]) };
+    }
+
+    function renderRfInlineCalendar() {
+      if (!rfCalDaysGrid || !rfCalMonthLabel) return;
+      const isRange = pendingReminderFilterMode === 'custom_range';
+      rfCalMonthLabel.textContent = `${rfCalViewYear}年${rfCalViewMonth + 1}月`;
+      if (rfCalHintLabel) {
+        rfCalHintLabel.textContent = isRange
+          ? (rfCalRangeStep === 0 ? '開始日をタップしてください' : '終了日をタップしてください')
+          : '表示したい日付をタップしてください';
+      }
+      const todayStr = toYyyyMmDd(new Date());
+      const selDay = (!isRange && reminderFilterDayInput) ? reminderFilterDayInput.value : '';
+      let rStart = (isRange && reminderFilterRangeStartInput) ? reminderFilterRangeStartInput.value : '';
+      let rEnd = (isRange && reminderFilterRangeEndInput) ? reminderFilterRangeEndInput.value : '';
+      if (rStart && rEnd && rStart > rEnd) {
+        const tmp = rStart; rStart = rEnd; rEnd = tmp;
+      }
+
+      const firstDay = new Date(rfCalViewYear, rfCalViewMonth, 1);
+      const startDow = firstDay.getDay();
+      const daysInMonth = new Date(rfCalViewYear, rfCalViewMonth + 1, 0).getDate();
+      const cells = [];
+      for (let i = 0; i < startDow; i++) {
+        cells.push('<span class="h-8"></span>');
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = toYyyyMmDd(new Date(rfCalViewYear, rfCalViewMonth, d));
+        const dow = (startDow + d - 1) % 7;
+        const isToday = dateStr === todayStr;
+        let cls = 'h-8 rounded-lg text-xs font-medium transition flex items-center justify-center ';
+        if (!isRange) {
+          if (dateStr === selDay) {
+            cls += 'bg-amber-500 text-slate-950 font-bold shadow-sm';
+          } else {
+            cls += dow === 0 ? 'text-rose-300 hover:bg-slate-800' : (dow === 6 ? 'text-sky-300 hover:bg-slate-800' : 'text-slate-100 hover:bg-slate-800');
+          }
+        } else {
+          if (dateStr === rStart || dateStr === rEnd) {
+            cls += 'bg-amber-500 text-slate-950 font-bold shadow-sm';
+          } else if (rStart && rEnd && dateStr > rStart && dateStr < rEnd) {
+            cls += 'bg-amber-500/25 text-amber-100 hover:bg-amber-500/35';
+          } else {
+            cls += dow === 0 ? 'text-rose-300 hover:bg-slate-800' : (dow === 6 ? 'text-sky-300 hover:bg-slate-800' : 'text-slate-100 hover:bg-slate-800');
+          }
+        }
+        if (isToday && dateStr !== selDay && dateStr !== rStart && dateStr !== rEnd) {
+          cls += ' ring-1 ring-amber-400/70';
+        }
+        cells.push(`<button type="button" data-rf-cal-date="${dateStr}" class="${cls}">${d}</button>`);
+      }
+      rfCalDaysGrid.innerHTML = cells.join('');
+    }
+
+    if (rfCalPrevMonthBtn) {
+      rfCalPrevMonthBtn.addEventListener('click', () => {
+        rfCalViewMonth -= 1;
+        if (rfCalViewMonth < 0) { rfCalViewMonth = 11; rfCalViewYear -= 1; }
+        renderRfInlineCalendar();
+      });
+    }
+    if (rfCalNextMonthBtn) {
+      rfCalNextMonthBtn.addEventListener('click', () => {
+        rfCalViewMonth += 1;
+        if (rfCalViewMonth > 11) { rfCalViewMonth = 0; rfCalViewYear += 1; }
+        renderRfInlineCalendar();
+      });
+    }
+    if (rfCalTodayBtn) {
+      rfCalTodayBtn.addEventListener('click', () => {
+        const now = new Date();
+        const todayStr = toYyyyMmDd(now);
+        rfCalViewYear = now.getFullYear();
+        rfCalViewMonth = now.getMonth();
+        if (pendingReminderFilterMode === 'custom_range') {
+          if (rfCalRangeStep === 0) {
+            if (reminderFilterRangeStartInput) reminderFilterRangeStartInput.value = todayStr;
+            rfCalRangeStep = 1;
+          } else {
+            if (reminderFilterRangeEndInput) reminderFilterRangeEndInput.value = todayStr;
+            rfCalRangeStep = 0;
+          }
+        } else {
+          if (reminderFilterDayInput) reminderFilterDayInput.value = todayStr;
+        }
+        renderRfInlineCalendar();
+      });
+    }
+    if (rfCalDaysGrid) {
+      rfCalDaysGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rf-cal-date]');
+        if (!btn) return;
+        const dateStr = btn.getAttribute('data-rf-cal-date');
+        if (!dateStr) return;
+        if (pendingReminderFilterMode === 'custom_range') {
+          if (rfCalRangeStep === 0) {
+            if (reminderFilterRangeStartInput) reminderFilterRangeStartInput.value = dateStr;
+            if (reminderFilterRangeEndInput) reminderFilterRangeEndInput.value = dateStr;
+            rfCalRangeStep = 1;
+          } else {
+            let sVal = (reminderFilterRangeStartInput && reminderFilterRangeStartInput.value) || dateStr;
+            let eVal = dateStr;
+            if (sVal > eVal) {
+              const tmp = sVal; sVal = eVal; eVal = tmp;
+            }
+            if (reminderFilterRangeStartInput) reminderFilterRangeStartInput.value = sVal;
+            if (reminderFilterRangeEndInput) reminderFilterRangeEndInput.value = eVal;
+            rfCalRangeStep = 0;
+          }
+        } else {
+          if (reminderFilterDayInput) reminderFilterDayInput.value = dateStr;
+        }
+        renderRfInlineCalendar();
+      });
+    }
+    [reminderFilterDayInput, reminderFilterRangeStartInput, reminderFilterRangeEndInput].forEach((inp) => {
+      if (!inp) return;
+      inp.addEventListener('input', () => {
+        const p = parseYyyyMmDdLocal(inp.value);
+        if (p) {
+          rfCalViewYear = p.y;
+          rfCalViewMonth = p.m;
+        }
+        renderRfInlineCalendar();
+      });
+      inp.addEventListener('change', () => {
+        const p = parseYyyyMmDdLocal(inp.value);
+        if (p) {
+          rfCalViewYear = p.y;
+          rfCalViewMonth = p.m;
+        }
+        renderRfInlineCalendar();
+      });
+    });
+
     function openReminderFilterCalendarModal(mode) {
       pendingReminderFilterMode = mode;
+      rfCalRangeStep = 0;
       const now = new Date();
       const todayStr = toYyyyMmDd(now);
       const nextWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7);
@@ -2492,12 +2664,22 @@
       }
       if (reminderFilterDayFields) reminderFilterDayFields.classList.toggle('hidden', isRange);
       if (reminderFilterRangeFields) reminderFilterRangeFields.classList.toggle('hidden', !isRange);
+      let focusDateStr = todayStr;
       if (isRange) {
-        if (reminderFilterRangeStartInput) reminderFilterRangeStartInput.value = reminderFilterCustomStart || todayStr;
-        if (reminderFilterRangeEndInput) reminderFilterRangeEndInput.value = reminderFilterCustomEnd || nextWeekStr;
+        const sVal = reminderFilterCustomStart || todayStr;
+        const eVal = reminderFilterCustomEnd || nextWeekStr;
+        if (reminderFilterRangeStartInput) reminderFilterRangeStartInput.value = sVal;
+        if (reminderFilterRangeEndInput) reminderFilterRangeEndInput.value = eVal;
+        focusDateStr = sVal;
       } else {
-        if (reminderFilterDayInput) reminderFilterDayInput.value = reminderFilterCustomDay || todayStr;
+        const dVal = reminderFilterCustomDay || todayStr;
+        if (reminderFilterDayInput) reminderFilterDayInput.value = dVal;
+        focusDateStr = dVal;
       }
+      const p = parseYyyyMmDdLocal(focusDateStr);
+      rfCalViewYear = p ? p.y : now.getFullYear();
+      rfCalViewMonth = p ? p.m : now.getMonth();
+      renderRfInlineCalendar();
       if (reminderFilterCalendarModal) reminderFilterCalendarModal.classList.remove('hidden');
     }
 
@@ -6192,7 +6374,7 @@
         const sz = formatFileSizeShort(att.size);
         const safeUrl = escapeHtml(att.url || '#');
         const safeName = escapeHtml(att.name || 'ファイル');
-        const removeBtn = note.trashed ? '' : `<button type="button" data-remove-attachment-idx="${idx}" class="ml-1 px-1 text-slate-400 hover:text-rose-400 leading-none" title="メモから添付を外す（Drive上のファイルは残ります）" aria-label="添付を外す">×</button>`;
+        const removeBtn = note.trashed ? '' : `<button type="button" data-remove-attachment-idx="${idx}" class="ml-1 px-1 text-slate-400 hover:text-rose-400 leading-none" title="メモから添付を外し、Googleドライブのゴミ箱へ移動" aria-label="添付を外す">×</button>`;
         return `
           <div class="inline-flex items-center gap-1.5 max-w-full px-2 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80 text-[11px] hover:border-sky-500/50 transition">
             <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold shrink-0 ${badge.cls}">${badge.label}</span>
@@ -6502,12 +6684,40 @@ ${files[i].name}`);
         const note = notes.find(n => n.id === activeNoteId);
         if (!note || !Array.isArray(note.attachments) || idx < 0 || idx >= note.attachments.length) return;
         const target = note.attachments[idx];
-        if (!window.confirm(`メモから「${target.name}」の添付を外しますか？\n（Googleドライブ上のファイル本体は削除されません）`)) return;
+        if (!window.confirm(`メモから「${target.name}」を外し、Googleドライブのファイルもゴミ箱へ移動しますか？\n（OKでドライブ上もゴミ箱へ移動します。必要なら30日以内にドライブから復元できます）`)) return;
+        let driveTrashed = false;
+        let driveAlreadyGone = false;
+        if (target.id) {
+          try {
+            await driveApiFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(target.id)}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ trashed: true })
+            });
+            driveTrashed = true;
+          } catch (err) {
+            const msg = String((err && err.message) || '');
+            if (/404|not found/i.test(msg)) {
+              driveAlreadyGone = true;
+            } else {
+              const proceed = window.confirm(`Googleドライブのファイル削除に失敗しました。\n理由: ${msg}\n\nメモから添付リンクだけ外しますか？`);
+              if (!proceed) return;
+            }
+          }
+        }
         note.attachments.splice(idx, 1);
         note.updatedAt = Date.now();
         await persistNote(note);
         renderAttachmentBar(note);
-        showToast('添付を外しました');
+        lastListSig = '';
+        renderNoteList();
+        if (driveTrashed) {
+          showToast('添付を外し、Googleドライブのゴミ箱へ移動しました');
+        } else if (driveAlreadyGone) {
+          showToast('添付を外しました（Drive上には既にありませんでした）');
+        } else {
+          showToast('メモから添付リンクを外しました');
+        }
       });
     }
 
