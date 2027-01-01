@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v86</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v87</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -366,6 +366,9 @@
       <div id="sidebarFabStack" class="fixed md:absolute right-4 md:right-3 md:bottom-11 z-30 flex flex-col items-center gap-2.5 pointer-events-none">
         <button id="fabMemoModeBtn" type="button" title="メモモードへ切替（ベル指定なし・タグすべて）" aria-label="メモモードへ切替（ベル指定なし・タグすべて）" class="pointer-events-auto w-11 h-11 md:w-10 md:h-10 rounded-full bg-teal-600/95 hover:bg-teal-500 active:scale-95 text-white text-sm font-bold tracking-tight shadow-lg border border-teal-300/45 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
           M
+        </button>
+        <button id="fabGtdModeBtn" type="button" title="GTDモードへ切替（🔔あり・タグすべて）" aria-label="GTDモードへ切替（🔔あり・タグすべて）" class="hidden pointer-events-auto w-11 h-11 md:w-10 md:h-10 rounded-full bg-amber-500/95 hover:bg-amber-400 active:scale-95 text-slate-950 text-sm font-extrabold tracking-tight shadow-lg border border-amber-200/60 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
+          G
         </button>
         <button id="fabNewNoteBtn" type="button" title="新しいメモを作成" aria-label="新しいメモを作成" class="pointer-events-auto w-11 h-11 md:w-10 md:h-10 rounded-full bg-violet-500/95 hover:bg-violet-600 active:scale-95 text-white shadow-lg border border-violet-300/45 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -1067,6 +1070,7 @@
     const editorPanel = document.getElementById('editorPanel');
     const noteListEl = document.getElementById('noteList');
     const fabMemoModeBtn = document.getElementById('fabMemoModeBtn');
+    const fabGtdModeBtn = document.getElementById('fabGtdModeBtn');
     const fabNewNoteBtn = document.getElementById('fabNewNoteBtn');
     const scrollTopListBtn = document.getElementById('scrollTopListBtn');
     const filterBarEl = document.getElementById('filterBar');
@@ -1639,7 +1643,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v86`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v87`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2085,8 +2089,12 @@
 
     function updateScrollTopListBtn() {
       const isSidebarVisible = !sidebarPanel.classList.contains('hidden');
+      const isGtdNow = isGtdReminderMode(reminderFilter);
       if (fabMemoModeBtn) {
-        fabMemoModeBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode || !isGtdReminderMode(reminderFilter));
+        fabMemoModeBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode || !isGtdNow);
+      }
+      if (fabGtdModeBtn) {
+        fabGtdModeBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode || isGtdNow);
       }
       if (fabNewNoteBtn) {
         fabNewNoteBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode);
@@ -2189,6 +2197,16 @@
         lastListSig = '';
         applyFilterSelection('all');
         showToast('メモモードに切り替えました');
+      });
+    }
+    if (fabGtdModeBtn) {
+      fabGtdModeBtn.addEventListener('click', () => {
+        reminderFilter = 'has_reminder';
+        if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+        lastFilterSig = '';
+        lastListSig = '';
+        applyFilterSelection('all');
+        showToast('GTDモードに切り替えました');
       });
     }
     if (fabNewNoteBtn) fabNewNoteBtn.addEventListener('click', createNewNote);
