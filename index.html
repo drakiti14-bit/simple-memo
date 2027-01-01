@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v89</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v90</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1643,7 +1643,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v89`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v90`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2194,6 +2194,9 @@
     newNoteBtn.addEventListener('click', createNewNote);
     if (fabMemoModeBtn) {
       fabMemoModeBtn.addEventListener('click', () => {
+        searchQuery = '';
+        if (searchInput) searchInput.value = '';
+        if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
         reminderFilter = 'none';
         if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
         lastFilterSig = '';
@@ -2204,6 +2207,9 @@
     }
     if (fabGtdModeBtn) {
       fabGtdModeBtn.addEventListener('click', () => {
+        searchQuery = '';
+        if (searchInput) searchInput.value = '';
+        if (clearSearchBtn) clearSearchBtn.classList.add('hidden');
         reminderFilter = 'has_reminder';
         if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
         lastFilterSig = '';
