@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v90</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v92</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -395,7 +395,10 @@
         </div>
 
         <div id="editorActions" class="flex items-center gap-1 shrink-0">
-          <button id="pinNoteBtn" type="button" title="ピン留め" class="p-2 rounded-lg text-slate-400 hover:text-brand-100 hover:bg-slate-800 transition">
+          <button id="shortcutHelpBtn" type="button" title="キーボードショートカット一覧" class="hidden md:inline-flex items-center justify-center p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect><path d="M6 8h.001"></path><path d="M10 8h.001"></path><path d="M14 8h.001"></path><path d="M18 8h.001"></path><path d="M8 12h.001"></path><path d="M12 12h.001"></path><path d="M16 12h.001"></path><path d="M7 16h10"></path></svg>
+          </button>
+          <button id="pinNoteBtn" type="button" title="ピン留め (Alt+P / ⌥+P)" class="p-2 rounded-lg text-slate-400 hover:text-brand-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
           </button>
           <button id="reminderNoteBtn" type="button" title="リマインダー設定" class="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800 transition">
@@ -554,6 +557,67 @@
   </div>
 
   <!-- Confirm Permanent Delete Modal -->
+  <!-- Keyboard Shortcuts Help Modal (PC / Mac) -->
+  <div id="shortcutHelpModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <svg class="w-4 h-4 text-brand-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect><path d="M6 8h.001"></path><path d="M10 8h.001"></path><path d="M14 8h.001"></path><path d="M18 8h.001"></path><path d="M8 12h.001"></path><path d="M12 12h.001"></path><path d="M16 12h.001"></path><path d="M7 16h10"></path></svg>
+          <h3 class="text-sm font-semibold text-slate-100">キーボードショートカット</h3>
+        </div>
+        <button id="closeShortcutHelpModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition" title="閉じる">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="px-5 py-4 space-y-2.5 text-xs">
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Windows は <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200 font-mono">Alt</kbd>、Mac は <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200 font-mono">Option (⌥)</kbd> キーを使って操作できます（PC・Mac専用）。
+        </p>
+        <div class="divide-y divide-slate-800/90 border border-slate-800 rounded-xl overflow-hidden bg-slate-950/50">
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">メモモードへ切り替え（Mボタン）</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-teal-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">M</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">GTDモードへ切り替え（Gボタン）</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-amber-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">G</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">新規メモ作成</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-brand-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">N</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">メモ複製（本文のみ・末尾にcopy）</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-emerald-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">C</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">選択メモ削除（削除確認を表示）</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-rose-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">D</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">リマインダー設定</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-amber-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">R</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">ピン設定（ピン留め切替）</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-sky-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">P</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">検索欄にフォーカス</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-200">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">F</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">ポップアップを閉じる ／ フィルター一括解除</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">Esc</kbd></span>
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 flex justify-end">
+        <button id="closeShortcutHelpModalFooterBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">閉じる</button>
+      </div>
+    </div>
+  </div>
+
   <div id="confirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-5 shadow-xl">
       <h2 id="confirmModalTitle" class="text-base font-semibold mb-2">メモを完全に削除しますか？</h2>
@@ -1643,7 +1707,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v90`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v92`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2190,6 +2254,33 @@
       await persistNote(newNote);
     }
 
+    async function duplicateActiveNote() {
+      if (!activeNoteId || activeFilter === 'trash') return;
+      const src = notes.find(n => n && n.id === activeNoteId && !n.trashed);
+      if (!src) return;
+      const now = Date.now();
+      const baseContent = typeof src.content === 'string' ? src.content : '';
+      const duplicatedContent = baseContent.length === 0
+        ? 'copy'
+        : (baseContent.endsWith('\n') ? `${baseContent}copy` : `${baseContent}\ncopy`);
+      const duplicatedNote = {
+        id: 'note-' + now + '-' + Math.random().toString(36).slice(2, 6),
+        content: duplicatedContent,
+        tags: [],
+        pinned: false,
+        trashed: false,
+        createdAt: now,
+        updatedAt: now
+      };
+      notes.unshift(duplicatedNote);
+      lastFilterSig = '';
+      lastListSig = '';
+      renderFilters();
+      selectNote(duplicatedNote.id, true);
+      await persistNote(duplicatedNote);
+      showToast('メモを複製しました');
+    }
+
     // Event listeners
     newNoteBtn.addEventListener('click', createNewNote);
     if (fabMemoModeBtn) {
@@ -2364,8 +2455,117 @@
       editorPanel.addEventListener('touchcancel', finishEdgeSwipe, { passive: true });
     })();
 
+    const shortcutHelpBtn = document.getElementById('shortcutHelpBtn');
+    const shortcutHelpModal = document.getElementById('shortcutHelpModal');
+    const closeShortcutHelpModalBtn = document.getElementById('closeShortcutHelpModalBtn');
+    const closeShortcutHelpModalFooterBtn = document.getElementById('closeShortcutHelpModalFooterBtn');
+
+    if (isIOSDevice && shortcutHelpBtn) {
+      shortcutHelpBtn.classList.add('hidden');
+      shortcutHelpBtn.classList.remove('md:inline-flex');
+    }
+
+    function openShortcutHelpModal() {
+      if (shortcutHelpModal) shortcutHelpModal.classList.remove('hidden');
+    }
+    function closeShortcutHelpModal() {
+      if (shortcutHelpModal) shortcutHelpModal.classList.add('hidden');
+    }
+    if (shortcutHelpBtn) shortcutHelpBtn.addEventListener('click', openShortcutHelpModal);
+    if (closeShortcutHelpModalBtn) closeShortcutHelpModalBtn.addEventListener('click', closeShortcutHelpModal);
+    if (closeShortcutHelpModalFooterBtn) closeShortcutHelpModalFooterBtn.addEventListener('click', closeShortcutHelpModal);
+    if (shortcutHelpModal) {
+      shortcutHelpModal.addEventListener('click', (e) => {
+        if (e.target === shortcutHelpModal) closeShortcutHelpModal();
+      });
+    }
+
+    function isAnyBlockingModalOpen() {
+      const modals = [
+        typeof backupReminderModal !== 'undefined' ? backupReminderModal : null,
+        typeof reminderModal !== 'undefined' ? reminderModal : null,
+        typeof renameTagModal !== 'undefined' ? renameTagModal : null,
+        typeof tagReorderModal !== 'undefined' ? tagReorderModal : null,
+        typeof confirmModal !== 'undefined' ? confirmModal : null,
+        typeof dataModal !== 'undefined' ? dataModal : null,
+        typeof driveFolderPickerModal !== 'undefined' ? driveFolderPickerModal : null,
+        typeof driveAttachModal !== 'undefined' ? driveAttachModal : null,
+        typeof reminderFilterCalendarModal !== 'undefined' ? reminderFilterCalendarModal : null,
+        typeof recurringNoteActionModal !== 'undefined' ? recurringNoteActionModal : null,
+        shortcutHelpModal
+      ];
+      return modals.some(m => m && !m.classList.contains('hidden'));
+    }
+
     document.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+      if (e.isComposing || e.keyCode === 229) return;
+
+      // PC (Alt) & Mac (Option) shortcuts (disabled on iOS)
+      if (!isIOSDevice && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (isAnyBlockingModalOpen()) return;
+        const code = e.code || '';
+        const keyLower = (e.key || '').toLowerCase();
+        const isKey = (c, k) => code === c || keyLower === k;
+
+        if (isKey('KeyM', 'm')) {
+          e.preventDefault();
+          if (fabMemoModeBtn) fabMemoModeBtn.click();
+          return;
+        }
+        if (isKey('KeyG', 'g')) {
+          e.preventDefault();
+          if (fabGtdModeBtn) fabGtdModeBtn.click();
+          return;
+        }
+        if (isKey('KeyN', 'n')) {
+          e.preventDefault();
+          createNewNote();
+          return;
+        }
+        if (isKey('KeyC', 'c')) {
+          e.preventDefault();
+          if (activeNoteId && activeFilter !== 'trash' && !editorActions.classList.contains('hidden')) {
+            duplicateActiveNote();
+          }
+          return;
+        }
+        if (isKey('KeyF', 'f')) {
+          e.preventDefault();
+          if (searchInput) {
+            searchInput.focus();
+            searchInput.select();
+          }
+          return;
+        }
+        if (isKey('KeyD', 'd')) {
+          e.preventDefault();
+          if (activeNoteId && activeFilter !== 'trash' && deleteNoteBtn && !editorActions.classList.contains('hidden')) {
+            deleteNoteBtn.click();
+          }
+          return;
+        }
+        if (isKey('KeyR', 'r')) {
+          e.preventDefault();
+          if (activeNoteId && activeFilter !== 'trash' && reminderNoteBtn && !editorActions.classList.contains('hidden')) {
+            reminderNoteBtn.click();
+          }
+          return;
+        }
+        if (isKey('KeyP', 'p')) {
+          e.preventDefault();
+          if (activeNoteId && activeFilter !== 'trash' && pinNoteBtn && !editorActions.classList.contains('hidden')) {
+            pinNoteBtn.click();
+          }
+          return;
+        }
+        return;
+      }
+
+      if (e.key !== 'Escape') return;
+      if (shortcutHelpModal && !shortcutHelpModal.classList.contains('hidden')) {
+        closeShortcutHelpModal();
+        return;
+      }
       if (!backupReminderModal.classList.contains('hidden')) {
         backupReminderModal.classList.add('hidden');
         return;
