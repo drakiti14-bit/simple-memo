@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v131</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v133</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -543,10 +543,14 @@
             JSON / Standard Notes / Remember The Milk からインポート
             <input id="importJsonInput" type="file" accept=".json,.txt,application/json,text/plain" class="hidden" />
           </label>
+          <label class="w-full py-2.5 px-4 rounded-xl border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-200 text-center text-xs font-semibold cursor-pointer transition">
+            Google Keep（Takeout）フォルダからインポート
+            <input id="importKeepFolderInput" type="file" webkitdirectory directory multiple class="hidden" />
+          </label>
           <div id="rtmRollbackCard" class="hidden mt-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
             <p id="rtmRollbackInfo" class="text-[11px] text-amber-200 leading-relaxed mb-2"></p>
             <button id="rtmRollbackBtn" type="button" class="w-full py-2 px-3 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold transition">
-              直前のRTMインポートをロールバック
+              直前のインポート（RTM / Keep）をロールバック
             </button>
           </div>
         </div>
@@ -1408,6 +1412,7 @@
     const exportJsonBtn = document.getElementById('exportJsonBtn');
     const exportStandardNotesBtn = document.getElementById('exportStandardNotesBtn');
     const importJsonInput = document.getElementById('importJsonInput');
+    const importKeepFolderInput = document.getElementById('importKeepFolderInput');
     const dataModalDefaultView = document.getElementById('dataModalDefaultView');
     const snImportPickerView = document.getElementById('snImportPickerView');
     const snImportSummary = document.getElementById('snImportSummary');
@@ -2024,7 +2029,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v131`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v133`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -5701,7 +5706,8 @@
           repeatDays: Number(note.reminder.repeatDays) || 0,
           repeatRule: note.reminder.repeatRule ? { ...note.reminder.repeatRule } : null,
           notifiedAt: note.reminder.notifiedAt ? Number(note.reminder.notifiedAt) : null
-        } : null
+        } : null,
+        attachments: Array.isArray(note.attachments) ? note.attachments.map(a => ({ ...a })) : []
       };
     }
 
@@ -5790,7 +5796,7 @@
       const overwrittenLen = Array.isArray(snap.overwrittenNotes) ? snap.overwrittenNotes.length : 0;
       rtmRollbackInfo.textContent = `直前のRTMインポート（${formatRtmRollbackTime(snap.importedAt)} / 新規${createdLen}件・上書き${overwrittenLen}件）を取り消して元の状態に戻せます。`;
       rtmRollbackBtn.disabled = false;
-      rtmRollbackBtn.textContent = '直前のRTMインポートをロールバック';
+      rtmRollbackBtn.textContent = '直前のインポート（RTM / Keep）をロールバック';
       rtmRollbackCard.classList.remove('hidden');
     }
 
@@ -5815,7 +5821,7 @@
       rtmRollbackBtn.disabled = true;
       rtmRollbackBtn.textContent = 'ロールバック中...';
       closeDataModal();
-      showToast('直前のRTMインポートをロールバック中...');
+      showToast('直前のインポート（RTM / Keep）をロールバック中...');
 
       const prevNoteMap = new Map();
       overwrittenNotes.forEach(n => {
@@ -5869,8 +5875,63 @@
         showToast('インポート対象のメモが見つかりませんでした');
         return;
       }
-      const isRtmRollback = options && options.source === 'rtm';
+      const isRtmRollback = options && (options.source === 'rtm' || options.source === 'keep');
       closeDataModal();
+
+      // Upload pending Google Keep attachment files to user's configured Google Drive folder
+      if (options && options.source === 'keep') {
+        const notesWithPendingFiles = normalized.filter(item => Array.isArray(item._pendingKeepAttachmentFiles) && item._pendingKeepAttachmentFiles.length > 0);
+        const totalAttFiles = notesWithPendingFiles.reduce((sum, item) => sum + item._pendingKeepAttachmentFiles.length, 0);
+        if (totalAttFiles > 0) {
+          const driveFolder = (typeof loadSelectedDriveFolder === 'function') ? loadSelectedDriveFolder() : { id: 'root', name: 'マイドライブ' };
+          let uploadedAttCount = 0;
+          let failedAttCount = 0;
+          let driveAuthOk = false;
+          try {
+            showToast(`Googleドライブへ添付ファイル ${totalAttFiles}件をアップロード準備中...`);
+            await ensureDriveAccessToken(false);
+            driveAuthOk = true;
+          } catch (authErr) {
+            console.warn('Keep Drive auth skipped/failed:', authErr);
+            showToast('Googleドライブ認証がキャンセルされたため、テキストのみインポートします');
+          }
+          for (const item of notesWithPendingFiles) {
+            const pendingFiles = item._pendingKeepAttachmentFiles || [];
+            const uploadedMetas = [];
+            const failedNames = [];
+            if (driveAuthOk) {
+              for (const fileObj of pendingFiles) {
+                try {
+                  showToast(`Keep添付ファイルをDriveへ格納中... (${uploadedAttCount + 1}/${totalAttFiles})`);
+                  const meta = await uploadFileToDrive(fileObj, driveFolder);
+                  uploadedMetas.push(meta);
+                  uploadedAttCount++;
+                } catch (upErr) {
+                  console.warn('Keep attachment upload failed:', fileObj.name, upErr);
+                  failedNames.push(fileObj.name);
+                  failedAttCount++;
+                }
+              }
+            } else {
+              pendingFiles.forEach(f => failedNames.push(f.name));
+              failedAttCount += pendingFiles.length;
+            }
+            if (uploadedMetas.length > 0) {
+              item.attachments = Array.isArray(item.attachments) ? [...item.attachments, ...uploadedMetas] : uploadedMetas;
+            }
+            if (failedNames.length > 0) {
+              item.content = (item.content ? item.content + '\n\n' : '') + `（Keep添付アップロード未完了: ${failedNames.join(', ')}）`;
+            }
+            delete item._pendingKeepAttachmentFiles;
+          }
+          if (uploadedAttCount > 0) {
+            showToast(`Driveへ添付 ${uploadedAttCount}件を格納しました${failedAttCount > 0 ? `（失敗${failedAttCount}件）` : ''}。メモを保存中...`);
+          }
+        } else {
+          normalized.forEach(item => { if (item && '_pendingKeepAttachmentFiles' in item) delete item._pendingKeepAttachmentFiles; });
+        }
+      }
+
       showToast(`${normalized.length}件をインポート中...`);
 
       if (isFirebaseConfigured && db && currentUser) {
@@ -6055,6 +6116,17 @@
         }
         const extraText = extra.length > 0 ? `（${extra.join('・')}）` : '';
         snImportSummary.textContent = `Remember The Milk から未完了 ${activeCount}件（タグ ${sortedTags.length}種類）を読み込みました${extraText}。失敗時は自動ロールバックします。`;
+      } else if (pendingImportSource === 'keep') {
+        const extra = [];
+        if (rtmStats) {
+          if (rtmStats.pinnedCount > 0) extra.push(`ピン留め${rtmStats.pinnedCount}件を継続`);
+          if (rtmStats.attachmentFilesMatched > 0) extra.push(`添付${rtmStats.attachmentFilesMatched}件をDrive保存先へ自動格納`);
+          if (rtmStats.archivedSkipped > 0) extra.push(`アーカイブ${rtmStats.archivedSkipped}件を除外`);
+          if (rtmStats.checklistSkipped > 0) extra.push(`チェックリスト${rtmStats.checklistSkipped}件を除外`);
+          if (rtmStats.trashedSkipped > 0) extra.push(`ゴミ箱${rtmStats.trashedSkipped}件を除外`);
+        }
+        const extraText = extra.length > 0 ? `（${extra.join('・')}）` : '';
+        snImportSummary.textContent = `Google Keep から ${activeCount}件（タグ ${sortedTags.length}種類）を読み込みました${extraText}。実行後にロールバックも可能です。`;
       } else {
         snImportSummary.textContent = `Standard Notes から ${activeCount}件のメモ（タグ ${sortedTags.length}種類）を読み込みました。そのまま実行すると全件タグ付きで取り込まれます。`;
       }
@@ -6510,6 +6582,191 @@
 
       convertRtmExportToNotes.lastStats = stats;
       return results;
+    }
+
+    function simpleKeepHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(36);
+    }
+
+    if (importKeepFolderInput) {
+      importKeepFolderInput.addEventListener('change', async (e) => {
+        const allFiles = Array.from((e.target && e.target.files) || []);
+        if (allFiles.length === 0) return;
+        const jsonFiles = allFiles.filter(f => f && typeof f.name === 'string' && f.name.toLowerCase().endsWith('.json'));
+        if (jsonFiles.length === 0) {
+          showToast('選択されたフォルダ内に Google Keep の JSON ファイルが見つかりませんでした');
+          importKeepFolderInput.value = '';
+          return;
+        }
+        const mediaFileByName = new Map();
+        const mediaFileByLower = new Map();
+        allFiles.forEach(f => {
+          if (!f || !f.name) return;
+          const lower = f.name.toLowerCase();
+          if (lower.endsWith('.json') || lower.endsWith('.html')) return;
+          if (!mediaFileByName.has(f.name)) mediaFileByName.set(f.name, f);
+          if (!mediaFileByLower.has(lower)) mediaFileByLower.set(lower, f);
+        });
+        const findKeepMediaFile = (filePath) => {
+          if (!filePath) return null;
+          const base = String(filePath).split(/[\\/]/).pop().trim();
+          if (!base) return null;
+          if (mediaFileByName.has(base)) return mediaFileByName.get(base);
+          const lower = base.toLowerCase();
+          if (mediaFileByLower.has(lower)) return mediaFileByLower.get(lower);
+          // Handle Google Takeout .jpeg <-> .jpg mismatch quirk
+          if (lower.endsWith('.jpeg')) {
+            const alt = lower.slice(0, -5) + '.jpg';
+            if (mediaFileByLower.has(alt)) return mediaFileByLower.get(alt);
+          } else if (lower.endsWith('.jpg')) {
+            const alt = lower.slice(0, -4) + '.jpeg';
+            if (mediaFileByLower.has(alt)) return mediaFileByLower.get(alt);
+          }
+          return null;
+        };
+
+        showToast(`Google Keep の JSON ${jsonFiles.length}件を解析中...`);
+        const stats = {
+          archivedSkipped: 0,
+          checklistSkipped: 0,
+          trashedSkipped: 0,
+          emptySkipped: 0,
+          pinnedCount: 0,
+          attachmentFilesMatched: 0
+        };
+        const converted = [];
+        const usedIds = new Set();
+        for (let i = 0; i < jsonFiles.length; i++) {
+          const f = jsonFiles[i];
+          try {
+            const text = await f.text();
+            const raw = JSON.parse(text);
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+            const looksLikeKeep = ('textContent' in raw) || ('listContent' in raw) || ('title' in raw) || ('userEditedTimestampUsec' in raw) || ('createdTimestampUsec' in raw);
+            if (!looksLikeKeep) continue;
+
+            if (raw.isTrashed) {
+              stats.trashedSkipped++;
+              continue;
+            }
+            if (raw.isArchived) {
+              stats.archivedSkipped++;
+              continue;
+            }
+            if (Array.isArray(raw.listContent) && raw.listContent.length > 0) {
+              stats.checklistSkipped++;
+              continue;
+            }
+
+            const title = String(raw.title || '').replace(/\r\n/g, '\n').trim();
+            const body = String(raw.textContent || '').replace(/\r\n/g, '\n').trim();
+            const parts = [];
+            if (title && body) {
+              parts.push(`${title}\n${body}`);
+            } else if (title) {
+              parts.push(title);
+            } else if (body) {
+              parts.push(body);
+            }
+
+            let content = parts.join('\n\n');
+
+            // Append annotation URLs only if not already in content
+            if (Array.isArray(raw.annotations) && raw.annotations.length > 0) {
+              const extraUrls = [];
+              raw.annotations.forEach(ann => {
+                const url = ann && ann.url ? String(ann.url).trim() : '';
+                if (url && !content.includes(url) && !extraUrls.includes(url)) {
+                  extraUrls.push(url);
+                }
+              });
+              if (extraUrls.length > 0) {
+                content = (content ? content + '\n\n' : '') + extraUrls.join('\n');
+              }
+            }
+
+            // Match actual attachment files in folder for automatic Google Drive upload
+            const matchedAttFiles = [];
+            const unmatchedAttNames = [];
+            if (Array.isArray(raw.attachments) && raw.attachments.length > 0) {
+              raw.attachments.forEach(a => {
+                const fp = a && a.filePath ? String(a.filePath).trim() : '';
+                if (!fp) return;
+                const fileObj = findKeepMediaFile(fp);
+                if (fileObj) {
+                  matchedAttFiles.push(fileObj);
+                } else {
+                  unmatchedAttNames.push(fp);
+                }
+              });
+            }
+            if (unmatchedAttNames.length > 0) {
+              content = (content ? content + '\n\n' : '') + `（Keep添付ファイル未検出: ${unmatchedAttNames.join(', ')}）`;
+            }
+            if (!content.trim() && matchedAttFiles.length > 0) {
+              content = `Keep画像メモ（${matchedAttFiles[0].name}）`;
+            }
+            if (!content.trim()) {
+              stats.emptySkipped++;
+              continue;
+            }
+            stats.attachmentFilesMatched += matchedAttFiles.length;
+
+            const now = Date.now();
+            const editedMs = raw.userEditedTimestampUsec ? Math.floor(Number(raw.userEditedTimestampUsec) / 1000) : 0;
+            const createdMs = raw.createdTimestampUsec ? Math.floor(Number(raw.createdTimestampUsec) / 1000) : 0;
+            const updatedAt = (Number.isFinite(editedMs) && editedMs > 0) ? editedMs : ((Number.isFinite(createdMs) && createdMs > 0) ? createdMs : now);
+            const createdAt = (Number.isFinite(createdMs) && createdMs > 0) ? createdMs : updatedAt;
+
+            const tagSet = new Set(['Keep import']);
+            if (Array.isArray(raw.labels)) {
+              raw.labels.forEach(l => {
+                const nm = l && l.name ? String(l.name).trim() : '';
+                if (nm) tagSet.add(nm);
+              });
+            }
+
+            const isPinned = Boolean(raw.isPinned);
+            if (isPinned) stats.pinnedCount++;
+
+            const baseKey = raw.createdTimestampUsec
+              ? `keep-${String(raw.createdTimestampUsec).replace(/[^0-9]/g, '')}`
+              : `keep-${simpleKeepHash((f.webkitRelativePath || f.name) + ':' + content.slice(0, 120))}`;
+            let noteId = baseKey;
+            let suffix = 1;
+            while (usedIds.has(noteId)) {
+              noteId = `${baseKey}-${suffix++}`;
+            }
+            usedIds.add(noteId);
+
+            converted.push({
+              id: noteId,
+              content,
+              tags: Array.from(tagSet),
+              pinned: isPinned,
+              trashed: false,
+              createdAt,
+              updatedAt,
+              attachments: [],
+              _pendingKeepAttachmentFiles: matchedAttFiles
+            });
+          } catch (err) {
+            console.warn('Keep JSON parse skipped:', f.name, err);
+          }
+        }
+
+        importKeepFolderInput.value = '';
+        if (converted.length === 0) {
+          showToast(`インポート対象のメモがありませんでした（アーカイブ${stats.archivedSkipped}件・チェックリスト${stats.checklistSkipped}件・ゴミ箱${stats.trashedSkipped}件を除外）`);
+          return;
+        }
+        openStandardNotesPicker(converted, 'keep', stats);
+      });
     }
 
     importJsonInput.addEventListener('change', (e) => {
