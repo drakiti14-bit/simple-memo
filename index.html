@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v121</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v122</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1975,9 +1975,14 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v121`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v122`;
+
+      const nowForDivider = new Date();
+      const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
+      const tomorrowStartMs = new Date(nowForDivider.getFullYear(), nowForDivider.getMonth(), nowForDivider.getDate() + 1, 0, 0, 0, 0).getTime();
 
       const listSig = JSON.stringify({
+        todayDateKey,
         activeFilter,
         searchQuery,
         sortBy,
@@ -2011,7 +2016,17 @@
       }
 
       const isGtdMode = isGtdReminderMode(reminderFilter);
-      const nextHtml = list.map(n => {
+      const showGtdTodayDivider = isGtdMode && activeFilter !== 'trash';
+      const nextHtml = list.map((n, idx) => {
+        let gtdTodayDividerHtml = '';
+        if (showGtdTodayDivider && idx > 0) {
+          const prevNote = list[idx - 1];
+          const prevRemAt = (prevNote && prevNote.reminder && prevNote.reminder.at) ? Number(prevNote.reminder.at) : null;
+          const currRemAt = (n && n.reminder && n.reminder.at) ? Number(n.reminder.at) : null;
+          if (prevRemAt !== null && currRemAt !== null && prevRemAt < tomorrowStartMs && currRemAt >= tomorrowStartMs) {
+            gtdTodayDividerHtml = `<div data-gtd-today-divider="1" aria-hidden="true" class="w-full h-[2px] bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.55)] !border-t-0 pointer-events-none"></div>`;
+          }
+        }
         const { title, preview } = getTitleAndPreview(n.content || '');
         const isChecked = selectedNoteIds.has(n.id);
         const isSelected = isSelectMode ? isChecked : (n.id === activeNoteId);
@@ -2111,7 +2126,7 @@
             `;
           }
           const pinActionLabel = n.pinned ? '解除' : 'ピン';
-          return `
+          return `${gtdTodayDividerHtml}
             <div class="swipe-row" data-swipe-note-id="${escapeHtml(n.id)}">
               <div class="swipe-action-left">
                 <button type="button" data-swipe-pin-id="${escapeHtml(n.id)}" class="h-full w-20 flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold active:bg-amber-700">
@@ -2129,7 +2144,7 @@
             </div>
           `;
         }
-        return rowBtnHtml;
+        return gtdTodayDividerHtml + rowBtnHtml;
       }).join('');
 
       const prevScrollTop = noteListEl.scrollTop;
