@@ -291,7 +291,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v138</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v139</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1944,8 +1944,71 @@
       return at >= start && at <= end;
     }
 
+    function getNoteSearchMatchInfo(n, terms) {
+      if (!terms || terms.length === 0) {
+        return { matched: true, rank: 0, contentHit: false, dateHit: false, tagHit: false, matchedTagSet: null };
+      }
+      const contentLower = (n.content || '').toLowerCase();
+      const rawTags = Array.isArray(n.tags) ? n.tags : [];
+      const remDate = (n.reminder && n.reminder.at) ? new Date(Number(n.reminder.at)) : null;
+      const hasValidRem = remDate && !Number.isNaN(remDate.getTime());
+      const remY = hasValidRem ? remDate.getFullYear() : 0;
+      const remM = hasValidRem ? (remDate.getMonth() + 1) : 0;
+      const remD = hasValidRem ? remDate.getDate() : 0;
+
+      let anyContentHit = false;
+      let anyDateHit = false;
+      let anyTagHit = false;
+      const matchedTagSet = new Set();
+
+      for (const term of terms) {
+        const hitContent = contentLower.includes(term);
+        let hitDate = false;
+        if (hasValidRem) {
+          const md = /^(\d{1,2})\/(\d{1,2})$/.exec(term);
+          if (md) {
+            hitDate = (remM === Number(md[1]) && remD === Number(md[2]));
+          } else {
+            const ymd = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(term);
+            if (ymd) {
+              hitDate = (remY === Number(ymd[1]) && remM === Number(ymd[2]) && remD === Number(ymd[3]));
+            }
+          }
+        }
+        let hitTag = false;
+        const tagTerm = term.replace(/^[#＃]+/, '');
+        if (tagTerm) {
+          for (const t of rawTags) {
+            if (String(t || '').toLowerCase().includes(tagTerm)) {
+              hitTag = true;
+              matchedTagSet.add(t);
+            }
+          }
+        }
+        if (!hitContent && !hitDate && !hitTag) {
+          return { matched: false, rank: 99, contentHit: false, dateHit: false, tagHit: false, matchedTagSet: null };
+        }
+        if (hitContent) anyContentHit = true;
+        if (hitDate) anyDateHit = true;
+        if (hitTag) anyTagHit = true;
+      }
+
+      // Priority: 0 = Title/Body hit, 1 = Date hit, 2 = Tag hit
+      const rank = anyContentHit ? 0 : (anyDateHit ? 1 : 2);
+      return {
+        matched: true,
+        rank,
+        contentHit: anyContentHit,
+        dateHit: anyDateHit,
+        tagHit: anyTagHit,
+        matchedTagSet
+      };
+    }
+
     function getFilteredNotes() {
       const q = searchQuery.trim().toLowerCase();
+      const terms = q ? q.split(/[\s\u3000]+/).filter(Boolean) : [];
+      const rankMap = terms.length > 0 ? new Map() : null;
       return notes
         .filter(n => {
           if (activeFilter === 'trash') {
@@ -1962,34 +2025,19 @@
             if (attachmentFilter === 'has' && (!Array.isArray(n.attachments) || n.attachments.length === 0)) return false;
             if (attachmentFilter === 'none' && Array.isArray(n.attachments) && n.attachments.length > 0) return false;
           }
-          if (q) {
-            const terms = q.split(/[\s\u3000]+/).filter(Boolean);
-            const contentLower = (n.content || '').toLowerCase();
-            const tagsLower = Array.isArray(n.tags) ? n.tags.map(t => String(t || '').toLowerCase()) : [];
-            const remDate = (n.reminder && n.reminder.at) ? new Date(Number(n.reminder.at)) : null;
-            const hasValidRem = remDate && !Number.isNaN(remDate.getTime());
-            const remY = hasValidRem ? remDate.getFullYear() : 0;
-            const remM = hasValidRem ? (remDate.getMonth() + 1) : 0;
-            const remD = hasValidRem ? remDate.getDate() : 0;
-            return terms.every(term => {
-              if (contentLower.includes(term)) return true;
-              const tagTerm = term.replace(/^[#＃]+/, '');
-              if (tagTerm && tagsLower.some(t => t.includes(tagTerm))) return true;
-              if (!hasValidRem) return false;
-              const md = /^(\d{1,2})\/(\d{1,2})$/.exec(term);
-              if (md) {
-                return remM === Number(md[1]) && remD === Number(md[2]);
-              }
-              const ymd = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(term);
-              if (ymd) {
-                return remY === Number(ymd[1]) && remM === Number(ymd[2]) && remD === Number(ymd[3]);
-              }
-              return false;
-            });
+          if (terms.length > 0) {
+            const info = getNoteSearchMatchInfo(n, terms);
+            if (!info.matched) return false;
+            rankMap.set(n.id, info.rank);
           }
           return true;
         })
         .sort((a, b) => {
+          if (rankMap) {
+            const ra = rankMap.get(a.id) ?? 99;
+            const rb = rankMap.get(b.id) ?? 99;
+            if (ra !== rb) return ra - rb;
+          }
           if (activeFilter !== 'trash') {
             if (isGtdReminderMode(reminderFilter)) {
               if (Boolean(a.pinned) !== Boolean(b.pinned)) {
@@ -2096,7 +2144,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v138`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v139`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -2138,8 +2186,10 @@
       }
 
       const isGtdMode = isGtdReminderMode(reminderFilter);
-      const showGtdTodayDivider = isGtdMode && activeFilter !== 'trash';
+      const activeSearchTerms = searchQuery.trim().toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+      const showGtdTodayDivider = isGtdMode && activeFilter !== 'trash' && activeSearchTerms.length === 0;
       const nextHtml = list.map((n, idx) => {
+        const searchMatchInfo = activeSearchTerms.length > 0 ? getNoteSearchMatchInfo(n, activeSearchTerms) : null;
         let gtdTodayDividerHtml = '';
         if (showGtdTodayDivider && idx > 0) {
           const prevNote = list[idx - 1];
@@ -2159,20 +2209,36 @@
         const pinIcon = n.pinned && !n.trashed
           ? `<svg class="w-3 h-3 text-brand-500 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5v6l1 1 1-1v-6h5v-2l-2-2z"/></svg>`
           : '';
+        const isDateSearchHit = Boolean(searchMatchInfo && searchMatchInfo.dateHit);
         const reminderBadge = (!n.trashed && n.reminder && n.reminder.at)
           ? (() => {
               const rlbl = formatRepeatRuleShort(n.reminder);
-              return `<span class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded ${n.reminder.notifiedAt ? 'bg-slate-700/70 text-slate-400' : 'bg-amber-500/20 text-amber-300'} shrink-0" title="リマインダー: ${escapeHtml(formatTime(n.reminder.at))}${rlbl ? `（${escapeHtml(rlbl)}）` : ''}">🔔${escapeHtml(formatShortReminderTime(n.reminder.at))}${rlbl ? ` ↻${escapeHtml(rlbl)}` : ''}</span>`;
+              const badgeColorClass = isDateSearchHit
+                ? 'bg-sky-500/25 text-sky-200 border border-sky-400/60 font-semibold'
+                : (n.reminder.notifiedAt ? 'bg-slate-700/70 text-slate-400' : 'bg-amber-500/20 text-amber-300');
+              return `<span class="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded ${badgeColorClass} shrink-0" title="リマインダー: ${escapeHtml(formatTime(n.reminder.at))}${rlbl ? `（${escapeHtml(rlbl)}）` : ''}">🔔${escapeHtml(formatShortReminderTime(n.reminder.at))}${rlbl ? ` ↻${escapeHtml(rlbl)}` : ''}</span>`;
             })()
           : '';
-        const tagBadges = (n.tags || []).slice(0, 3).map(t => {
+        const matchedTagSet = (searchMatchInfo && searchMatchInfo.matchedTagSet) ? searchMatchInfo.matchedTagSet : null;
+        const orderedTagsForDisplay = (n.tags || []).slice();
+        if (matchedTagSet && matchedTagSet.size > 0) {
+          orderedTagsForDisplay.sort((ta, tb) => (matchedTagSet.has(tb) ? 1 : 0) - (matchedTagSet.has(ta) ? 1 : 0));
+        }
+        const tagBadges = orderedTagsForDisplay.slice(0, 3).map(t => {
           const isTagActive = activeFilter === `tag:${t}`;
-          return `<span role="button" data-tag-filter="${escapeHtml(t)}" title="#${escapeHtml(t)} で絞り込む" class="text-[10px] px-1.5 py-0.5 rounded cursor-pointer ${
-            isTagActive
-              ? 'bg-brand-500 text-white hover:bg-brand-600'
-              : 'bg-slate-700/70 text-slate-300 hover:bg-brand-500 hover:text-white'
-          }">#${escapeHtml(t)}</span>`;
+          const isTagSearchHit = Boolean(matchedTagSet && matchedTagSet.has(t));
+          const tagColorClass = isTagSearchHit
+            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 font-semibold hover:bg-emerald-500/30'
+            : (isTagActive
+                ? 'bg-brand-500 text-white hover:bg-brand-600'
+                : 'bg-slate-700/70 text-slate-300 hover:bg-brand-500 hover:text-white');
+          return `<span role="button" data-tag-filter="${escapeHtml(t)}" title="#${escapeHtml(t)} で絞り込む" class="text-[10px] px-1.5 py-0.5 rounded cursor-pointer ${tagColorClass}">#${escapeHtml(t)}</span>`;
         }).join('');
+        const gtdMatchedTagBadges = (isGtdMode && matchedTagSet && matchedTagSet.size > 0)
+          ? orderedTagsForDisplay.filter(t => matchedTagSet.has(t)).slice(0, 2).map(t =>
+              `<span role="button" data-tag-filter="${escapeHtml(t)}" title="#${escapeHtml(t)} で絞り込む" class="text-[10px] px-1.5 py-0.5 rounded cursor-pointer bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 font-semibold shrink-0 max-w-[110px] truncate">#${escapeHtml(t)}</span>`
+            ).join('')
+          : '';
         const paidLeaveTitle = (n.reminder && n.reminder.at) ? getPaidLeaveLabelForTimestamp(n.reminder.at) : '';
         const paidLeaveBadge = paidLeaveTitle
           ? `<span title="${escapeHtml(paidLeaveTitle)}" class="inline-flex items-center px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold leading-none shrink-0">有休</span>`
@@ -2214,7 +2280,7 @@
                 ${pinIcon}
                 <h3 class="text-[13px] leading-tight font-medium truncate ${isSelected ? 'text-brand-100' : 'text-slate-100'}">${escapeHtml(title)}</h3>
               </div>
-              ${(reminderBadge || paidLeaveBadge) ? `<div class="shrink-0 flex items-center gap-1">${paidLeaveBadge}${reminderBadge}</div>` : ''}
+              ${(reminderBadge || paidLeaveBadge || gtdMatchedTagBadges) ? `<div class="shrink-0 flex items-center gap-1">${gtdMatchedTagBadges}${paidLeaveBadge}${reminderBadge}</div>` : ''}
             </div>
           </button>`
           : `
