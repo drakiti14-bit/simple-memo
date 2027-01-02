@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v110</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v112</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -363,6 +363,9 @@
 
       <!-- Floating Action Stack (New Note + Scroll to Top) -->
       <div id="sidebarFabStack" class="fixed md:absolute right-4 md:right-3 md:bottom-11 z-30 flex flex-col items-center gap-2.5 pointer-events-none">
+        <button id="fabTemplateNoteBtn" type="button" title="定型メモを作成（右クリック／長押しで管理）" aria-label="定型メモを作成（右クリック／長押しで管理）" style="-webkit-touch-callout: none; user-select: none;" class="pointer-events-auto select-none w-11 h-11 md:w-10 md:h-10 rounded-full bg-sky-500/95 hover:bg-sky-400 active:scale-95 text-white text-sm font-extrabold tracking-tight shadow-lg border border-sky-200/60 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
+          ++
+        </button>
         <button id="fabMemoModeBtn" type="button" title="メモモードへ切替（ベル指定なし・タグすべて）" aria-label="メモモードへ切替（ベル指定なし・タグすべて）" class="pointer-events-auto w-11 h-11 md:w-10 md:h-10 rounded-full bg-teal-600/95 hover:bg-teal-500 active:scale-95 text-white text-sm font-bold tracking-tight shadow-lg border border-teal-300/45 flex items-center justify-center transition-all duration-200 backdrop-blur-sm">
           M
         </button>
@@ -571,6 +574,60 @@
   </div>
 
   <!-- Confirm Permanent Delete Modal -->
+  <!-- Template Quick-Pick Modal (++) -->
+  <div id="templateQuickPickModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-300 text-[11px] font-extrabold">++</span>
+          <h3 class="text-sm font-semibold text-slate-100">定型メモを作成</h3>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button id="openTemplateManageFromPickBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-medium transition">
+            管理
+          </button>
+          <button id="closeTemplateQuickPickModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition" title="閉じる">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          </button>
+        </div>
+      </div>
+      <div id="templateQuickPickList" class="p-4 space-y-2 overflow-y-auto flex-1"></div>
+      <div class="px-5 py-2.5 border-t border-slate-800 bg-slate-950/40 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+        <span>PC：++右クリック / iOS：++長押し で管理画面</span>
+        <button id="cancelTemplateQuickPickBtn" type="button" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs transition">閉じる</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Template Manage Modal (++ Maintenance) -->
+  <div id="templateManageModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/50 text-sky-300 text-[11px] font-extrabold">++</span>
+          <h3 class="text-sm font-semibold text-slate-100">定型メモの管理</h3>
+        </div>
+        <button id="closeTemplateManageModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition" title="閉じる">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="px-5 pt-4 pb-3 border-b border-slate-800 shrink-0 space-y-2">
+        <label for="newTemplateInput" class="block text-xs text-slate-400">よく使うメモのタイトル文言を登録（複数可・クラウド同期）</label>
+        <div class="flex items-center gap-2">
+          <input id="newTemplateInput" type="text" placeholder="例：買い物メモ、週次確認..." class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+          <button id="addTemplateBtn" type="button" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold shrink-0 transition">
+            追加
+          </button>
+        </div>
+      </div>
+      <div id="templateManageList" class="p-4 space-y-2 overflow-y-auto flex-1"></div>
+      <div class="px-5 py-3 border-t border-slate-800 flex items-center justify-between shrink-0">
+        <span id="templateManageCount" class="text-[11px] text-slate-400">0件登録中</span>
+        <button id="doneTemplateManageBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium transition">完了</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Paid Leave Rule Help Modal -->
   <div id="paidLeaveHelpModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
@@ -1136,6 +1193,7 @@
     const SORT_KEY = 'simplememo_sort_v1';
     const WIN_VISIT_COUNT_KEY = 'simplememo_win_visit_count_v1';
     const TAG_ORDER_KEY = 'simplememo_tag_order_v1';
+    const NOTE_TEMPLATES_KEY = 'simplememo_note_templates_v1';
     const SIDEBAR_WIDTH_KEY = 'simplememo_sidebar_width_v1';
     const META_DOC_ID = 'simplememo-meta-settings';
 
@@ -1185,6 +1243,7 @@
     let pendingTrashNoteId = null;
     let hasCheckedBackupReminder = false;
     let tagOrder = [];
+    let noteTemplates = [];
     let draggedTag = null;
     let savedSidebarWidth = null;
     let lastFilterSig = '';
@@ -1201,6 +1260,19 @@
     const sidebarResizer = document.getElementById('sidebarResizer');
     const editorPanel = document.getElementById('editorPanel');
     const noteListEl = document.getElementById('noteList');
+    const fabTemplateNoteBtn = document.getElementById('fabTemplateNoteBtn');
+    const templateQuickPickModal = document.getElementById('templateQuickPickModal');
+    const templateQuickPickList = document.getElementById('templateQuickPickList');
+    const closeTemplateQuickPickModalBtn = document.getElementById('closeTemplateQuickPickModalBtn');
+    const cancelTemplateQuickPickBtn = document.getElementById('cancelTemplateQuickPickBtn');
+    const openTemplateManageFromPickBtn = document.getElementById('openTemplateManageFromPickBtn');
+    const templateManageModal = document.getElementById('templateManageModal');
+    const templateManageList = document.getElementById('templateManageList');
+    const templateManageCount = document.getElementById('templateManageCount');
+    const newTemplateInput = document.getElementById('newTemplateInput');
+    const addTemplateBtn = document.getElementById('addTemplateBtn');
+    const closeTemplateManageModalBtn = document.getElementById('closeTemplateManageModalBtn');
+    const doneTemplateManageBtn = document.getElementById('doneTemplateManageBtn');
     const fabMemoModeBtn = document.getElementById('fabMemoModeBtn');
     const fabGtdModeBtn = document.getElementById('fabGtdModeBtn');
     const fabNewNoteBtn = document.getElementById('fabNewNoteBtn');
@@ -1533,6 +1605,10 @@
         if (Array.isArray(savedTags)) {
           tagOrder = savedTags.map(String);
         }
+        const savedTemplates = JSON.parse(localStorage.getItem(NOTE_TEMPLATES_KEY) || '[]');
+        if (Array.isArray(savedTemplates)) {
+          noteTemplates = savedTemplates.map(s => String(s || '').trim()).filter(Boolean);
+        }
         const savedW = parseInt(localStorage.getItem(SIDEBAR_WIDTH_KEY) || '', 10);
         if (!Number.isNaN(savedW) && savedW >= 220) {
           savedSidebarWidth = savedW;
@@ -1576,6 +1652,38 @@
       } catch (e) {}
       if (syncCloud) {
         persistTagOrderCloud(tagOrder);
+      }
+    }
+
+    async function persistNoteTemplatesCloud(list) {
+      if (isFirebaseConfigured && db && currentUser) {
+        try {
+          await setDoc(doc(db, 'users', currentUser.uid, 'notes', META_DOC_ID), {
+            type: 'meta',
+            noteTemplates: Array.isArray(list) ? list : [],
+            updatedAt: Date.now()
+          }, { merge: true });
+        } catch (err) {
+          showToast('定型メモのクラウド保存に失敗しました');
+        }
+      }
+    }
+
+    function saveNoteTemplates(list, syncCloud = true) {
+      noteTemplates = Array.isArray(list)
+        ? list.map(s => String(s || '').trim()).filter(Boolean)
+        : [];
+      try {
+        localStorage.setItem(NOTE_TEMPLATES_KEY, JSON.stringify(noteTemplates));
+      } catch (e) {}
+      if (syncCloud) {
+        persistNoteTemplatesCloud(noteTemplates);
+      }
+      if (templateQuickPickModal && !templateQuickPickModal.classList.contains('hidden')) {
+        renderTemplateQuickPickList();
+      }
+      if (templateManageModal && !templateManageModal.classList.contains('hidden')) {
+        renderTemplateManageList();
       }
     }
 
@@ -1825,7 +1933,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v110`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v112`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2297,6 +2405,9 @@
     function updateScrollTopListBtn() {
       const isSidebarVisible = !sidebarPanel.classList.contains('hidden');
       const isGtdNow = isGtdReminderMode(reminderFilter);
+      if (fabTemplateNoteBtn) {
+        fabTemplateNoteBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode);
+      }
       if (fabMemoModeBtn) {
         fabMemoModeBtn.classList.toggle('hidden', !isSidebarVisible || isSelectMode || !isGtdNow);
       }
@@ -2392,6 +2503,253 @@
       await persistNote(newNote);
     }
 
+    async function createNoteFromTemplate(templateTitle) {
+      const cleanTitle = String(templateTitle || '').trim();
+      if (!cleanTitle) return;
+      if (activeFilter === 'trash') activeFilter = 'all';
+      const now = Date.now();
+      const initialTags = activeFilter.startsWith('tag:') ? [activeFilter.slice(4)] : [];
+      const newNote = {
+        id: 'note-' + now + '-' + Math.random().toString(36).slice(2, 6),
+        content: cleanTitle + '\n',
+        tags: initialTags,
+        pinned: false,
+        trashed: false,
+        createdAt: now,
+        updatedAt: now
+      };
+      notes.unshift(newNote);
+      lastFilterSig = '';
+      lastListSig = '';
+      renderFilters();
+      selectNote(newNote.id, true);
+      if (noteTextarea) {
+        noteTextarea.focus();
+        const pos = newNote.content.length;
+        try { noteTextarea.setSelectionRange(pos, pos); } catch (e) {}
+      }
+      await persistNote(newNote);
+      showToast(`「${cleanTitle}」を作成しました`);
+    }
+
+    function openTemplateQuickPickModal() {
+      renderTemplateQuickPickList();
+      if (templateQuickPickModal) templateQuickPickModal.classList.remove('hidden');
+    }
+
+    function closeTemplateQuickPickModal() {
+      if (templateQuickPickModal) templateQuickPickModal.classList.add('hidden');
+    }
+
+    let editingTemplateIdx = -1;
+
+    function openTemplateManageModal() {
+      editingTemplateIdx = -1;
+      closeTemplateQuickPickModal();
+      renderTemplateManageList();
+      if (templateManageModal) templateManageModal.classList.remove('hidden');
+      setTimeout(() => {
+        if (newTemplateInput) newTemplateInput.focus();
+      }, 40);
+    }
+
+    function closeTemplateManageModal() {
+      editingTemplateIdx = -1;
+      if (templateManageModal) templateManageModal.classList.add('hidden');
+    }
+
+    function renderTemplateQuickPickList() {
+      if (!templateQuickPickList) return;
+      templateQuickPickList.innerHTML = '';
+      if (!noteTemplates.length) {
+        const emptyWrap = document.createElement('div');
+        emptyWrap.className = 'py-6 px-3 text-center space-y-3';
+        const msg = document.createElement('p');
+        msg.className = 'text-xs text-slate-400 leading-relaxed';
+        msg.textContent = '定型メモのタイトル文言がまだ登録されていません。';
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold transition';
+        addBtn.textContent = '定型文言を登録する';
+        addBtn.addEventListener('click', openTemplateManageModal);
+        emptyWrap.appendChild(msg);
+        emptyWrap.appendChild(addBtn);
+        templateQuickPickList.appendChild(emptyWrap);
+        return;
+      }
+      noteTemplates.forEach((title) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left px-3.5 py-2.5 rounded-xl bg-slate-800/80 hover:bg-sky-500/20 border border-slate-700/80 hover:border-sky-400/60 text-sm text-slate-100 flex items-center justify-between gap-2 transition active:scale-[0.99]';
+        const label = document.createElement('span');
+        label.className = 'truncate font-medium';
+        label.textContent = title;
+        const icon = document.createElement('span');
+        icon.className = 'text-xs font-bold text-sky-400 shrink-0';
+        icon.textContent = '+ 作成';
+        btn.appendChild(label);
+        btn.appendChild(icon);
+        btn.addEventListener('click', async () => {
+          closeTemplateQuickPickModal();
+          await createNoteFromTemplate(title);
+        });
+        templateQuickPickList.appendChild(btn);
+      });
+    }
+
+    function renderTemplateManageList() {
+      if (!templateManageList) return;
+      templateManageList.innerHTML = '';
+      if (templateManageCount) {
+        templateManageCount.textContent = `${noteTemplates.length}件登録中`;
+      }
+      if (!noteTemplates.length) {
+        const empty = document.createElement('div');
+        empty.className = 'py-6 text-center text-xs text-slate-500';
+        empty.textContent = '上の入力欄からよく使うタイトル文言を追加してください。';
+        templateManageList.appendChild(empty);
+        return;
+      }
+      noteTemplates.forEach((title, idx) => {
+        const row = document.createElement('div');
+        row.className = 'px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center gap-2';
+
+        if (editingTemplateIdx === idx) {
+          const editInput = document.createElement('input');
+          editInput.type = 'text';
+          editInput.value = title;
+          editInput.className = 'flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-sky-400 text-sm text-slate-100 focus:outline-none';
+          const saveEdit = () => {
+            const val = editInput.value.trim();
+            if (!val) {
+              showToast('空の文言は登録できません');
+              return;
+            }
+            const dup = noteTemplates.some((t, i) => i !== idx && t === val);
+            if (dup) {
+              showToast('同じ文言がすでに登録されています');
+              return;
+            }
+            const next = [...noteTemplates];
+            next[idx] = val;
+            editingTemplateIdx = -1;
+            saveNoteTemplates(next, true);
+            showToast('定型文言を更新しました');
+          };
+          editInput.addEventListener('keydown', (e) => {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              saveEdit();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              editingTemplateIdx = -1;
+              renderTemplateManageList();
+            }
+          });
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-semibold shrink-0 transition';
+          saveBtn.textContent = '保存';
+          saveBtn.addEventListener('click', saveEdit);
+
+          const cancelBtn = document.createElement('button');
+          cancelBtn.type = 'button';
+          cancelBtn.className = 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs shrink-0 transition';
+          cancelBtn.textContent = '取消';
+          cancelBtn.addEventListener('click', () => {
+            editingTemplateIdx = -1;
+            renderTemplateManageList();
+          });
+
+          row.appendChild(editInput);
+          row.appendChild(saveBtn);
+          row.appendChild(cancelBtn);
+          templateManageList.appendChild(row);
+          setTimeout(() => { editInput.focus(); editInput.select(); }, 20);
+          return;
+        }
+
+        const moveWrap = document.createElement('div');
+        moveWrap.className = 'flex items-center gap-0.5 shrink-0';
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.title = '上へ移動';
+        upBtn.disabled = idx === 0;
+        upBtn.className = 'w-6 h-6 rounded-md bg-slate-800/80 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-xs flex items-center justify-center transition';
+        upBtn.textContent = '↑';
+        upBtn.addEventListener('click', () => {
+          if (idx <= 0) return;
+          const next = [...noteTemplates];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          saveNoteTemplates(next, true);
+        });
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.title = '下へ移動';
+        downBtn.disabled = idx === noteTemplates.length - 1;
+        downBtn.className = 'w-6 h-6 rounded-md bg-slate-800/80 hover:bg-slate-700 disabled:opacity-30 text-slate-300 text-xs flex items-center justify-center transition';
+        downBtn.textContent = '↓';
+        downBtn.addEventListener('click', () => {
+          if (idx >= noteTemplates.length - 1) return;
+          const next = [...noteTemplates];
+          [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]];
+          saveNoteTemplates(next, true);
+        });
+        moveWrap.appendChild(upBtn);
+        moveWrap.appendChild(downBtn);
+
+        const label = document.createElement('span');
+        label.className = 'flex-1 min-w-0 text-sm text-slate-100 truncate';
+        label.textContent = title;
+        label.title = title;
+
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs shrink-0 transition';
+        editBtn.textContent = '編集';
+        editBtn.addEventListener('click', () => {
+          editingTemplateIdx = idx;
+          renderTemplateManageList();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 text-xs shrink-0 transition';
+        delBtn.textContent = '削除';
+        delBtn.addEventListener('click', () => {
+          const next = noteTemplates.filter((_, i) => i !== idx);
+          saveNoteTemplates(next, true);
+          showToast(`「${title}」を削除しました`);
+        });
+
+        row.appendChild(moveWrap);
+        row.appendChild(label);
+        row.appendChild(editBtn);
+        row.appendChild(delBtn);
+        templateManageList.appendChild(row);
+      });
+    }
+
+    function addTemplateFromInput() {
+      if (!newTemplateInput) return;
+      const val = newTemplateInput.value.trim();
+      if (!val) {
+        newTemplateInput.focus();
+        return;
+      }
+      if (noteTemplates.includes(val)) {
+        showToast('同じ文言がすでに登録されています');
+        newTemplateInput.select();
+        return;
+      }
+      saveNoteTemplates([...noteTemplates, val], true);
+      newTemplateInput.value = '';
+      newTemplateInput.focus();
+      showToast(`「${val}」を登録しました`);
+    }
+
     async function duplicateActiveNote() {
       if (!activeNoteId || activeFilter === 'trash') return;
       const src = notes.find(n => n && n.id === activeNoteId && !n.trashed);
@@ -2448,6 +2806,81 @@
       });
     }
     if (fabNewNoteBtn) fabNewNoteBtn.addEventListener('click', createNewNote);
+    if (fabTemplateNoteBtn) {
+      let tplLongPressTimer = null;
+      let tplLongPressFired = false;
+      let tplTouchStartX = 0;
+      let tplTouchStartY = 0;
+
+      fabTemplateNoteBtn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openTemplateManageModal();
+      });
+
+      fabTemplateNoteBtn.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        tplLongPressFired = false;
+        tplTouchStartX = e.touches[0].clientX;
+        tplTouchStartY = e.touches[0].clientY;
+        clearTimeout(tplLongPressTimer);
+        tplLongPressTimer = setTimeout(() => {
+          tplLongPressFired = true;
+          openTemplateManageModal();
+        }, 450);
+      }, { passive: true });
+
+      fabTemplateNoteBtn.addEventListener('touchmove', (e) => {
+        if (!tplLongPressTimer || !e.touches || !e.touches.length) return;
+        const dx = Math.abs(e.touches[0].clientX - tplTouchStartX);
+        const dy = Math.abs(e.touches[0].clientY - tplTouchStartY);
+        if (dx > 10 || dy > 10) {
+          clearTimeout(tplLongPressTimer);
+          tplLongPressTimer = null;
+        }
+      }, { passive: true });
+
+      const cancelTplTouch = () => {
+        clearTimeout(tplLongPressTimer);
+        tplLongPressTimer = null;
+      };
+      fabTemplateNoteBtn.addEventListener('touchend', cancelTplTouch, { passive: true });
+      fabTemplateNoteBtn.addEventListener('touchcancel', cancelTplTouch, { passive: true });
+
+      fabTemplateNoteBtn.addEventListener('click', (e) => {
+        if (tplLongPressFired) {
+          tplLongPressFired = false;
+          e.preventDefault();
+          return;
+        }
+        openTemplateQuickPickModal();
+      });
+    }
+    if (closeTemplateQuickPickModalBtn) closeTemplateQuickPickModalBtn.addEventListener('click', closeTemplateQuickPickModal);
+    if (cancelTemplateQuickPickBtn) cancelTemplateQuickPickBtn.addEventListener('click', closeTemplateQuickPickModal);
+    if (openTemplateManageFromPickBtn) openTemplateManageFromPickBtn.addEventListener('click', openTemplateManageModal);
+    if (templateQuickPickModal) {
+      templateQuickPickModal.addEventListener('click', (e) => {
+        if (e.target === templateQuickPickModal) closeTemplateQuickPickModal();
+      });
+    }
+    if (closeTemplateManageModalBtn) closeTemplateManageModalBtn.addEventListener('click', closeTemplateManageModal);
+    if (doneTemplateManageBtn) doneTemplateManageBtn.addEventListener('click', closeTemplateManageModal);
+    if (templateManageModal) {
+      templateManageModal.addEventListener('click', (e) => {
+        if (e.target === templateManageModal) closeTemplateManageModal();
+      });
+    }
+    if (addTemplateBtn) addTemplateBtn.addEventListener('click', addTemplateFromInput);
+    if (newTemplateInput) {
+      newTemplateInput.addEventListener('keydown', (e) => {
+        if (e.isComposing || e.keyCode === 229) return;
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addTemplateFromInput();
+        }
+      });
+    }
     mobileBackBtn.addEventListener('click', () => showMobileEditor(false));
     if (mobilePrevNoteBtn) mobilePrevNoteBtn.addEventListener('click', () => navigateAdjacentNote(-1));
     if (mobileNextNoteBtn) mobileNextNoteBtn.addEventListener('click', () => navigateAdjacentNote(1));
@@ -2651,7 +3084,9 @@
         typeof reminderFilterCalendarModal !== 'undefined' ? reminderFilterCalendarModal : null,
         typeof recurringNoteActionModal !== 'undefined' ? recurringNoteActionModal : null,
         shortcutHelpModal,
-        paidLeaveHelpModal
+        paidLeaveHelpModal,
+        templateQuickPickModal,
+        templateManageModal
       ];
       return modals.some(m => m && !m.classList.contains('hidden'));
     }
@@ -2770,6 +3205,14 @@
       }
       if (recurringNoteActionModal && !recurringNoteActionModal.classList.contains('hidden')) {
         closeRecurringNoteActionModal();
+        return;
+      }
+      if (templateManageModal && !templateManageModal.classList.contains('hidden')) {
+        closeTemplateManageModal();
+        return;
+      }
+      if (templateQuickPickModal && !templateQuickPickModal.classList.contains('hidden')) {
+        closeTemplateQuickPickModal();
         return;
       }
       const hadTag = activeFilter.startsWith('tag:');
@@ -6094,6 +6537,9 @@
             if (Array.isArray(d.tagOrder)) {
               saveTagOrder(d.tagOrder, false);
             }
+            if (Array.isArray(d.noteTemplates)) {
+              saveNoteTemplates(d.noteTemplates, false);
+            }
             return;
           }
           remoteNotes.push({
@@ -6224,6 +6670,11 @@
       ));
     }
 
+    function isAnyRecurringReminder(rem) {
+      if (!rem) return false;
+      return isRecurringCalendarRule(rem.repeatRule) || (Number(rem.repeatDays) || 0) > 0;
+    }
+
     function getTodayAt18Ts() {
       const d = new Date();
       d.setHours(18, 0, 0, 0);
@@ -6233,12 +6684,33 @@
     async function spawnNextRecurringNote(sourceNote) {
       if (!sourceNote || !sourceNote.reminder || !sourceNote.reminder.at) return null;
       const rule = sourceNote.reminder.repeatRule;
-      if (!isRecurringCalendarRule(rule)) return null;
+      const repeatDays = Number(sourceNote.reminder.repeatDays) || 0;
+      const isCalRule = isRecurringCalendarRule(rule);
+      if (!isCalRule && repeatDays <= 0) return null;
 
-      // Anchor to source reminder's date at 18:00 so the spawned memo is always the next matching date at 18:00
-      const baseDate = new Date(sourceNote.reminder.at);
-      baseDate.setHours(18, 0, 0, 0);
-      const nextAt = computeNextReminderAt(baseDate.getTime(), rule, 0, true);
+      let nextAt;
+      let nextReminder;
+      if (isCalRule) {
+        // Anchor to source reminder's date at 18:00 so the spawned memo is always the next matching date at 18:00
+        const baseDate = new Date(sourceNote.reminder.at);
+        baseDate.setHours(18, 0, 0, 0);
+        nextAt = computeNextReminderAt(baseDate.getTime(), rule, 0, true);
+        nextReminder = {
+          at: nextAt,
+          repeatDays: 0,
+          repeatRule: { ...rule },
+          notifiedAt: null
+        };
+      } else {
+        // X日後に再通知: 元の時刻を維持したまま +X日（過去分の場合は未来になるまで加算）
+        nextAt = computeNextReminderAt(Number(sourceNote.reminder.at), null, repeatDays, true);
+        nextReminder = {
+          at: nextAt,
+          repeatDays,
+          repeatRule: null,
+          notifiedAt: null
+        };
+      }
       const now = Date.now();
       const newNote = {
         id: 'note-' + now + '-' + Math.random().toString(36).slice(2, 6),
@@ -6248,12 +6720,7 @@
         trashed: false,
         createdAt: now,
         updatedAt: now,
-        reminder: {
-          at: nextAt,
-          repeatDays: 0,
-          repeatRule: { ...rule },
-          notifiedAt: null
-        }
+        reminder: nextReminder
       };
       notes.unshift(newNote);
       await persistNote(newNote);
@@ -6758,8 +7225,7 @@
           if (isRecurringCalendarRule(repeatRule)) {
             note.reminder = { at: firedAt, repeatDays: 0, repeatRule, notifiedAt: now };
           } else if (repeatDays > 0) {
-            const nextAt = computeNextReminderAt(firedAt, null, repeatDays, true);
-            note.reminder = { at: nextAt, repeatDays, repeatRule: null, notifiedAt: null };
+            note.reminder = { at: firedAt, repeatDays, repeatRule: null, notifiedAt: now };
           } else {
             note.reminder = { at: firedAt, repeatDays: 0, repeatRule: null, notifiedAt: now };
           }
@@ -7039,29 +7505,31 @@
       if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
       pendingRecurringActionNoteId = note.id;
       const isCalRecurring = isRecurringCalendarRule(note.reminder.repeatRule);
+      const isRecurring = isAnyRecurringReminder(note.reminder);
       const { title } = getTitleAndPreview(note.content || '');
       if (recurringActionModalTitle) {
-        recurringActionModalTitle.textContent = isCalRecurring ? '繰り返しメモの削除' : 'リマインダーメモの操作';
+        recurringActionModalTitle.textContent = isRecurring ? '繰り返しメモの削除' : 'リマインダーメモの操作';
       }
       if (recurringActionTitleLabel) recurringActionTitleLabel.textContent = title || '無題のメモ';
       const rlbl = formatRepeatRuleShort(note.reminder);
       if (recurringActionRuleLabel) {
-        if (isCalRecurring) {
-          recurringActionRuleLabel.textContent = rlbl ? `繰り返し設定：${rlbl}` : '繰り返しリマインダー';
+        if (isRecurring) {
+          const isDaysRepeat = !isCalRecurring && (Number(note.reminder.repeatDays) || 0) > 0;
+          recurringActionRuleLabel.textContent = rlbl
+            ? `繰り返し設定：${isDaysRepeat ? `${rlbl}ごと` : rlbl}`
+            : '繰り返しリマインダー';
         } else {
           const dt = formatReminderActionDateTime(note.reminder.at);
-          recurringActionRuleLabel.textContent = rlbl
-            ? `リマインダー：${dt}（${rlbl}ごと）`
-            : `リマインダー：${dt}`;
+          recurringActionRuleLabel.textContent = `リマインダー：${dt}`;
         }
       }
       if (recurringDeleteThisOnlyBtn) {
-        recurringDeleteThisOnlyBtn.textContent = isCalRecurring
+        recurringDeleteThisOnlyBtn.textContent = isRecurring
           ? 'このメモだけ削除（次回分を自動作成）'
           : 'このメモを削除';
       }
       if (recurringDeleteAllBtn) {
-        recurringDeleteAllBtn.classList.toggle('hidden', !isCalRecurring);
+        recurringDeleteAllBtn.classList.toggle('hidden', !isRecurring);
       }
       if (recurringRescheduleDateInput) {
         recurringRescheduleDateInput.value = formatDateInputValue(note.reminder.at || Date.now());
