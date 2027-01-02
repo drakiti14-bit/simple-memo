@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v112</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v113</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1040,7 +1040,7 @@
       </div>
       <p id="recurringActionTitleLabel" class="text-xs text-slate-300 font-medium truncate mb-1"></p>
       <p id="recurringActionRuleLabel" class="text-[11px] text-amber-300 mb-3"></p>
-      <div class="mb-3.5 p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/70">
+      <div id="recurringRescheduleSection" class="mb-3.5 p-2.5 rounded-xl bg-slate-800/60 border border-slate-700/70">
         <p class="text-[11px] font-medium text-slate-300 mb-2">リマインダー日にちをリスケ</p>
         <div class="grid grid-cols-5 gap-1.5 mb-1.5">
           <button type="button" data-reschedule-days="1" title="1日後" class="py-2 px-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 active:bg-amber-500/40 border border-amber-400/40 text-amber-200 text-xs font-semibold transition">1d</button>
@@ -1933,7 +1933,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v112`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v113`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -4559,6 +4559,7 @@
       renderFilters();
       const visible = getFilteredNotes();
       if (activeNoteId === noteId) {
+        showMobileEditor(false);
         activeNoteId = visible.length > 0 ? visible[0].id : null;
       }
       renderNoteList();
@@ -5157,6 +5158,10 @@
     deleteNoteBtn.addEventListener('click', () => {
       const note = notes.find(n => n.id === activeNoteId);
       if (!note) return;
+      if (!note.trashed && note.reminder && note.reminder.at && isAnyRecurringReminder(note.reminder)) {
+        openRecurringNoteActionModal(note.id, { deleteOnly: true });
+        return;
+      }
       pendingBulkDelete = false;
       pendingEmptyTrash = false;
       pendingTrashNoteId = note.id;
@@ -7359,6 +7364,7 @@
 
 
     const recurringNoteActionModal = document.getElementById('recurringNoteActionModal');
+    const recurringRescheduleSection = document.getElementById('recurringRescheduleSection');
     const closeRecurringActionModalBtn = document.getElementById('closeRecurringActionModalBtn');
     const cancelRecurringActionBtn = document.getElementById('cancelRecurringActionBtn');
     const recurringActionModalTitle = document.getElementById('recurringActionModalTitle');
@@ -7500,10 +7506,17 @@
       await applyReminderReschedule(noteId, nextAt);
     }
 
-    function openRecurringNoteActionModal(noteId) {
+    function openRecurringNoteActionModal(noteId, options = {}) {
+      const { deleteOnly = false } = options;
       const note = notes.find(n => n.id === noteId);
       if (!note || note.trashed || !note.reminder || !note.reminder.at) return;
       pendingRecurringActionNoteId = note.id;
+      if (recurringRescheduleSection) {
+        recurringRescheduleSection.classList.toggle('hidden', Boolean(deleteOnly));
+      }
+      if (recurringEditReminderBtn) {
+        recurringEditReminderBtn.classList.toggle('hidden', Boolean(deleteOnly));
+      }
       const isCalRecurring = isRecurringCalendarRule(note.reminder.repeatRule);
       const isRecurring = isAnyRecurringReminder(note.reminder);
       const { title } = getTitleAndPreview(note.content || '');
