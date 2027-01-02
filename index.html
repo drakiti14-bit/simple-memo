@@ -291,7 +291,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v134</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v135</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -2088,7 +2088,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v134`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v135`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -5422,11 +5422,251 @@
       restoreDocumentTitleAfterPrint();
     });
 
+    function isIosStandalonePwa() {
+      const ua = navigator.userAgent || '';
+      const isIos = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const isStandalone = window.navigator.standalone === true ||
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+      return isIos && isStandalone;
+    }
+
+    function base64DataUrlToUint8Array(dataUrl) {
+      const base64 = dataUrl.split(',')[1] || '';
+      const bin = atob(base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    function buildPdfFromJpegPages(pages) {
+      const encoder = new TextEncoder();
+      const chunks = [];
+      let offset = 0;
+      const offsets = [0];
+      const pushStr = (s) => {
+        const b = encoder.encode(s);
+        chunks.push(b);
+        offset += b.length;
+      };
+      const pushBytes = (b) => {
+        chunks.push(b);
+        offset += b.length;
+      };
+
+      pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+      const pageCount = pages.length;
+      const pageObjIds = [];
+      for (let i = 0; i < pageCount; i++) pageObjIds.push(5 + i * 3);
+
+      const startObj = (id) => {
+        offsets[id] = offset;
+        pushStr(`${id} 0 obj\n`);
+      };
+      const endObj = () => pushStr('\nendobj\n');
+
+      startObj(1);
+      pushStr('<< /Type /Catalog /Pages 2 0 R >>');
+      endObj();
+
+      startObj(2);
+      pushStr(`<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>`);
+      endObj();
+
+      const pageW = 595.28;
+      const pageH = 841.89;
+
+      for (let i = 0; i < pageCount; i++) {
+        const { bytes, widthPx, heightPx } = pages[i];
+        const imgId = 3 + i * 3;
+        const contentId = 4 + i * 3;
+        const pageId = 5 + i * 3;
+
+        startObj(imgId);
+        pushStr(`<< /Type /XObject /Subtype /Image /Width ${widthPx} /Height ${heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
+        pushBytes(bytes);
+        pushStr('\nendstream');
+        endObj();
+
+        const streamStr = `q\n${pageW.toFixed(2)} 0 0 ${pageH.toFixed(2)} 0 0 cm\n/Im0 Do\nQ\n`;
+        const streamBytes = encoder.encode(streamStr);
+        startObj(contentId);
+        pushStr(`<< /Length ${streamBytes.length} >>\nstream\n`);
+        pushBytes(streamBytes);
+        pushStr('endstream');
+        endObj();
+
+        startObj(pageId);
+        pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+        endObj();
+      }
+
+      const xrefOffset = offset;
+      const totalObjs = 2 + pageCount * 3;
+      pushStr(`xref\n0 ${totalObjs + 1}\n`);
+      pushStr('0000000000 65535 f \n');
+      for (let id = 1; id <= totalObjs; id++) {
+        pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
+      }
+      pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
+
+      const out = new Uint8Array(offset);
+      let pos = 0;
+      for (const c of chunks) {
+        out.set(c, pos);
+        pos += c.length;
+      }
+      return out;
+    }
+
+    function wrapCanvasLine(ctx, line, maxWidth) {
+      if (!line) return [''];
+      const wrapped = [];
+      let current = '';
+      for (const ch of Array.from(line)) {
+        const test = current + ch;
+        if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+          wrapped.push(current);
+          current = ch;
+        } else {
+          current = test;
+        }
+      }
+      if (current.length > 0) wrapped.push(current);
+      return wrapped;
+    }
+
+    function renderActiveNoteToPdfFile() {
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note) return null;
+      const rawText = (noteTextarea && !editorBodyWrap.classList.contains('hidden'))
+        ? noteTextarea.value
+        : (note.content || '');
+      const normalized = rawText.replace(/\r\n?/g, '\n');
+      const allLines = normalized.split('\n');
+      const firstNonEmptyIdx = allLines.findIndex(l => l.trim().length > 0);
+      let titleText = '無題のメモ';
+      let bodyText = '';
+      if (firstNonEmptyIdx !== -1) {
+        titleText = allLines[firstNonEmptyIdx].trim();
+        const restLines = allLines.slice(firstNonEmptyIdx + 1);
+        if (restLines.length > 0 && restLines[0].trim() === '') restLines.shift();
+        bodyText = restLines.join('\n');
+      }
+
+      const widthPx = 1240;
+      const heightPx = 1754;
+      const marginX = 96;
+      const marginTop = 96;
+      const marginBottom = 96;
+      const maxWidth = widthPx - marginX * 2;
+      const fontFamily = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", -apple-system, BlinkMacSystemFont, "Yu Gothic", sans-serif';
+
+      const pages = [];
+      let canvas = document.createElement('canvas');
+      canvas.width = widthPx;
+      canvas.height = heightPx;
+      let ctx = canvas.getContext('2d');
+
+      const initPage = () => {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, widthPx, heightPx);
+        ctx.textBaseline = 'top';
+      };
+      const flushPage = () => {
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
+        pages.push({
+          bytes: base64DataUrlToUint8Array(dataUrl),
+          widthPx,
+          heightPx
+        });
+      };
+
+      initPage();
+      let y = marginTop;
+
+      // Top metadata: Updated timestamp only (no tags)
+      ctx.font = `400 22px ${fontFamily}`;
+      ctx.fillStyle = '#475569';
+      ctx.fillText(`更新日時: ${formatTime(note.updatedAt)}`, marginX, y);
+      y += 34;
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(marginX, y);
+      ctx.lineTo(widthPx - marginX, y);
+      ctx.stroke();
+      y += 28;
+
+      // Title
+      ctx.font = `700 34px ${fontFamily}`;
+      ctx.fillStyle = '#0f172a';
+      const titleLineHeight = 48;
+      for (const tl of wrapCanvasLine(ctx, titleText, maxWidth)) {
+        if (y + titleLineHeight > heightPx - marginBottom) {
+          flushPage();
+          initPage();
+          y = marginTop;
+          ctx.font = `700 34px ${fontFamily}`;
+          ctx.fillStyle = '#0f172a';
+        }
+        ctx.fillText(tl, marginX, y);
+        y += titleLineHeight;
+      }
+      y += 18;
+
+      // Body
+      if (bodyText.length > 0) {
+        ctx.font = `400 24px ${fontFamily}`;
+        ctx.fillStyle = '#1e293b';
+        const bodyLineHeight = 40;
+        for (const para of bodyText.split('\n')) {
+          const wrappedLines = wrapCanvasLine(ctx, para, maxWidth);
+          for (const bl of wrappedLines) {
+            if (y + bodyLineHeight > heightPx - marginBottom) {
+              flushPage();
+              initPage();
+              y = marginTop;
+              ctx.font = `400 24px ${fontFamily}`;
+              ctx.fillStyle = '#1e293b';
+            }
+            if (bl.length > 0) {
+              ctx.fillText(bl, marginX, y);
+            }
+            y += bodyLineHeight;
+          }
+        }
+      }
+
+      flushPage();
+      const pdfBytes = buildPdfFromJpegPages(pages);
+      const safeName = (titleText.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 60) || 'SimpleMemo') + '.pdf';
+      const file = new File([pdfBytes], safeName, { type: 'application/pdf' });
+      return { file, titleText, rawText };
+    }
+
     if (printNoteBtn) {
       printNoteBtn.addEventListener('click', () => {
         if (!preparePrintNoteContent()) {
           showToast('印刷するメモを開いてください');
           return;
+        }
+        if (isIosStandalonePwa() && typeof navigator.share === 'function') {
+          try {
+            const pdfResult = renderActiveNoteToPdfFile();
+            if (pdfResult && (!navigator.canShare || navigator.canShare({ files: [pdfResult.file] }))) {
+              navigator.share({
+                files: [pdfResult.file],
+                title: pdfResult.titleText
+              }).catch((err) => {
+                if (err && err.name === 'AbortError') return;
+                window.print();
+              });
+              setTimeout(restoreDocumentTitleAfterPrint, 1500);
+              return;
+            }
+          } catch (err) {
+            console.warn('iOS PWA PDF print share fallback:', err);
+          }
         }
         window.print();
         setTimeout(restoreDocumentTitleAfterPrint, 1500);
