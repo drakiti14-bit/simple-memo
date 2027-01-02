@@ -291,7 +291,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v135</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v136</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -604,10 +604,14 @@
             Google Keep（Takeout）フォルダからインポート
             <input id="importKeepFolderInput" type="file" webkitdirectory directory multiple class="hidden" />
           </label>
+          <label class="w-full py-2.5 px-4 rounded-xl border border-violet-500/50 bg-violet-500/10 hover:bg-violet-500/20 text-violet-200 text-center text-xs font-semibold cursor-pointer transition">
+            OneNote 書き出しフォルダからインポート
+            <input id="importOneNoteFolderInput" type="file" webkitdirectory directory multiple class="hidden" />
+          </label>
           <div id="rtmRollbackCard" class="hidden mt-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30">
             <p id="rtmRollbackInfo" class="text-[11px] text-amber-200 leading-relaxed mb-2"></p>
             <button id="rtmRollbackBtn" type="button" class="w-full py-2 px-3 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-semibold transition">
-              直前のインポート（RTM / Keep）をロールバック
+              直前のインポート（RTM / Keep / OneNote）をロールバック
             </button>
           </div>
         </div>
@@ -1472,6 +1476,7 @@
     const exportStandardNotesBtn = document.getElementById('exportStandardNotesBtn');
     const importJsonInput = document.getElementById('importJsonInput');
     const importKeepFolderInput = document.getElementById('importKeepFolderInput');
+    const importOneNoteFolderInput = document.getElementById('importOneNoteFolderInput');
     const dataModalDefaultView = document.getElementById('dataModalDefaultView');
     const snImportPickerView = document.getElementById('snImportPickerView');
     const snImportSummary = document.getElementById('snImportSummary');
@@ -2088,7 +2093,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v135`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v136`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -6254,11 +6259,12 @@
         showToast('インポート対象のメモが見つかりませんでした');
         return;
       }
-      const isRtmRollback = options && (options.source === 'rtm' || options.source === 'keep');
+      const isRtmRollback = options && (options.source === 'rtm' || options.source === 'keep' || options.source === 'onenote');
       closeDataModal();
 
       // Upload pending Google Keep attachment files to user's configured Google Drive folder
-      if (options && options.source === 'keep') {
+      if (options && (options.source === 'keep' || options.source === 'onenote')) {
+        const attSourceLabel = options.source === 'onenote' ? 'OneNote' : 'Keep';
         const notesWithPendingFiles = normalized.filter(item => Array.isArray(item._pendingKeepAttachmentFiles) && item._pendingKeepAttachmentFiles.length > 0);
         const totalAttFiles = notesWithPendingFiles.reduce((sum, item) => sum + item._pendingKeepAttachmentFiles.length, 0);
         if (totalAttFiles > 0) {
@@ -6281,7 +6287,7 @@
             if (driveAuthOk) {
               for (const fileObj of pendingFiles) {
                 try {
-                  showToast(`Keep添付ファイルをDriveへ格納中... (${uploadedAttCount + 1}/${totalAttFiles})`);
+                  showToast(`${attSourceLabel}添付ファイルをDriveへ格納中... (${uploadedAttCount + 1}/${totalAttFiles})`);
                   const meta = await uploadFileToDrive(fileObj, driveFolder);
                   uploadedMetas.push(meta);
                   uploadedAttCount++;
@@ -6299,7 +6305,7 @@
               item.attachments = Array.isArray(item.attachments) ? [...item.attachments, ...uploadedMetas] : uploadedMetas;
             }
             if (failedNames.length > 0) {
-              item.content = (item.content ? item.content + '\n\n' : '') + `（Keep添付アップロード未完了: ${failedNames.join(', ')}）`;
+              item.content = (item.content ? item.content + '\n\n' : '') + `（${attSourceLabel}添付アップロード未完了: ${failedNames.join(', ')}）`;
             }
             delete item._pendingKeepAttachmentFiles;
           }
@@ -6506,6 +6512,14 @@
         }
         const extraText = extra.length > 0 ? `（${extra.join('・')}）` : '';
         snImportSummary.textContent = `Google Keep から ${activeCount}件（タグ ${sortedTags.length}種類）を読み込みました${extraText}。実行後にロールバックも可能です。`;
+      } else if (pendingImportSource === 'onenote') {
+        const extra = [];
+        if (rtmStats) {
+          if (rtmStats.attachmentFilesMatched > 0) extra.push(`添付${rtmStats.attachmentFilesMatched}件をDrive保存先へ自動格納`);
+          if (rtmStats.emptySkipped > 0) extra.push(`空ページ${rtmStats.emptySkipped}件を除外`);
+        }
+        const extraText = extra.length > 0 ? `（${extra.join('・')}）` : '';
+        snImportSummary.textContent = `OneNote から ${activeCount}件（タグ ${sortedTags.length}種類）を読み込みました${extraText}。実行後にロールバックも可能です。`;
       } else {
         snImportSummary.textContent = `Standard Notes から ${activeCount}件のメモ（タグ ${sortedTags.length}種類）を読み込みました。そのまま実行すると全件タグ付きで取り込まれます。`;
       }
@@ -7145,6 +7159,144 @@
           return;
         }
         openStandardNotesPicker(converted, 'keep', stats);
+      });
+    }
+
+    if (importOneNoteFolderInput) {
+      importOneNoteFolderInput.addEventListener('change', async (e) => {
+        const allFiles = Array.from((e.target && e.target.files) || []);
+        if (allFiles.length === 0) return;
+
+        const manifestFile = allFiles.find(f => f && f.name && f.name.toLowerCase() === 'onenote_export.json')
+          || allFiles.find(f => f && f.name && f.name.toLowerCase().endsWith('.json'));
+        if (!manifestFile) {
+          showToast('選択されたフォルダ内に onenote_export.json が見つかりませんでした');
+          importOneNoteFolderInput.value = '';
+          return;
+        }
+
+        let parsed;
+        try {
+          parsed = JSON.parse(await manifestFile.text());
+        } catch (err) {
+          showToast('onenote_export.json の読み込みに失敗しました');
+          importOneNoteFolderInput.value = '';
+          return;
+        }
+
+        const rawPages = Array.isArray(parsed && parsed.pages) ? parsed.pages : (Array.isArray(parsed) ? parsed : []);
+        if (rawPages.length === 0) {
+          showToast('OneNote のページデータが見つかりませんでした');
+          importOneNoteFolderInput.value = '';
+          return;
+        }
+
+        const mediaFileByName = new Map();
+        const mediaFileByLower = new Map();
+        allFiles.forEach(f => {
+          if (!f || !f.name) return;
+          const lower = f.name.toLowerCase();
+          if (lower === 'onenote_export.json') return;
+          if (!mediaFileByName.has(f.name)) mediaFileByName.set(f.name, f);
+          if (!mediaFileByLower.has(lower)) mediaFileByLower.set(lower, f);
+        });
+
+        const findOneNoteMediaFile = (filePath) => {
+          if (!filePath) return null;
+          const base = String(filePath).split(/[\\/]/).pop().trim();
+          if (!base) return null;
+          if (mediaFileByName.has(base)) return mediaFileByName.get(base);
+          const lower = base.toLowerCase();
+          if (mediaFileByLower.has(lower)) return mediaFileByLower.get(lower);
+          return null;
+        };
+
+        showToast(`OneNote のページ ${rawPages.length}件を解析中...`);
+        const stats = {
+          emptySkipped: 0,
+          attachmentFilesMatched: 0
+        };
+        const converted = [];
+        const usedIds = new Set();
+
+        for (let i = 0; i < rawPages.length; i++) {
+          const p = rawPages[i];
+          if (!p || typeof p !== 'object') continue;
+          const title = String(p.title || '').replace(/\r\n?/g, '\n').trim();
+          const body = String(p.body || '').replace(/\r\n?/g, '\n').trim();
+          let content = '';
+          if (title && body) {
+            content = `${title}\n${body}`;
+          } else if (title) {
+            content = title;
+          } else if (body) {
+            content = body;
+          }
+
+          const matchedAttFiles = [];
+          const unmatchedAttNames = [];
+          if (Array.isArray(p.attachments)) {
+            p.attachments.forEach(a => {
+              const fp = a && a.fileName ? String(a.fileName).trim() : '';
+              if (!fp) return;
+              const fileObj = findOneNoteMediaFile(fp);
+              if (fileObj) {
+                matchedAttFiles.push(fileObj);
+              } else {
+                unmatchedAttNames.push(a.originalName || fp);
+              }
+            });
+          }
+
+          if (unmatchedAttNames.length > 0) {
+            content = (content ? content + '\n\n' : '') + `（OneNote添付ファイル未検出: ${unmatchedAttNames.join(', ')}）`;
+          }
+          if (!content.trim() && matchedAttFiles.length > 0) {
+            content = `OneNote画像メモ（${matchedAttFiles[0].name}）`;
+          }
+          if (!content.trim()) {
+            stats.emptySkipped++;
+            continue;
+          }
+          stats.attachmentFilesMatched += matchedAttFiles.length;
+
+          const now = Date.now();
+          const createdAt = (Number.isFinite(Number(p.createdAt)) && Number(p.createdAt) > 0) ? Number(p.createdAt) : now;
+          const updatedAt = (Number.isFinite(Number(p.updatedAt)) && Number(p.updatedAt) > 0) ? Number(p.updatedAt) : createdAt;
+
+          // Exactly 2 tags: "OneNote import" + Section name (e.g. 運用形態)
+          const tagSet = new Set(['OneNote import']);
+          const secName = p.section ? String(p.section).trim() : '';
+          if (secName) tagSet.add(secName);
+
+          const rawIdKey = p.id ? String(p.id) : `${secName}:${title}:${createdAt}:${i}`;
+          const baseKey = `onenote-${simpleKeepHash(rawIdKey)}`;
+          let noteId = baseKey;
+          let suffix = 1;
+          while (usedIds.has(noteId)) {
+            noteId = `${baseKey}-${suffix++}`;
+          }
+          usedIds.add(noteId);
+
+          converted.push({
+            id: noteId,
+            content,
+            tags: Array.from(tagSet),
+            pinned: false,
+            trashed: false,
+            createdAt,
+            updatedAt,
+            attachments: [],
+            _pendingKeepAttachmentFiles: matchedAttFiles
+          });
+        }
+
+        importOneNoteFolderInput.value = '';
+        if (converted.length === 0) {
+          showToast('インポート対象の OneNote ページがありませんでした');
+          return;
+        }
+        openStandardNotesPicker(converted, 'onenote', stats);
       });
     }
 
