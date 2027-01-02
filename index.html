@@ -292,7 +292,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v143</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v144</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1325,6 +1325,11 @@
         <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
         <span>PDF / Excel / Word などを選択して添付</span>
       </button>
+      <input id="drivePhotoInput" type="file" multiple accept="image/*" class="hidden" />
+      <button id="driveChoosePhotoBtn" type="button" class="hidden w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold transition flex items-center justify-center gap-2 mb-3">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+        <span>写真ライブラリから選択して添付</span>
+      </button>
       <p id="driveAttachStatus" class="hidden text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mb-3 whitespace-pre-wrap"></p>
       <p class="text-[11px] text-slate-400 leading-relaxed">
         ※ファイル実体は選択したGoogleドライブのフォルダに保存され、メモには名前・サイズ・リンクのみ記録します（Firebase無料枠を消費しません）。
@@ -2260,7 +2265,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v143`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v144`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -9611,6 +9616,8 @@
     const driveSelectedFolderLabel = document.getElementById('driveSelectedFolderLabel');
     const driveFileInput = document.getElementById('driveFileInput');
     const driveChooseFileBtn = document.getElementById('driveChooseFileBtn');
+    const drivePhotoInput = document.getElementById('drivePhotoInput');
+    const driveChoosePhotoBtn = document.getElementById('driveChoosePhotoBtn');
     const driveAttachStatus = document.getElementById('driveAttachStatus');
     const driveFolderPickerModal = document.getElementById('driveFolderPickerModal');
     const drivePickerBreadcrumb = document.getElementById('drivePickerBreadcrumb');
@@ -9880,6 +9887,7 @@
       const folder = loadSelectedDriveFolder();
       const files = Array.from(fileList);
       if (driveChooseFileBtn) driveChooseFileBtn.disabled = true;
+      if (driveChoosePhotoBtn) driveChoosePhotoBtn.disabled = true;
       setDriveAttachStatus(`アップロード中... (0/${files.length})`);
 
       const added = [];
@@ -9907,7 +9915,9 @@ ${files[i].name}`);
         setDriveAttachStatus(err.message || 'アップロード中にエラーが発生しました', true);
       } finally {
         if (driveChooseFileBtn) driveChooseFileBtn.disabled = false;
+        if (driveChoosePhotoBtn) driveChoosePhotoBtn.disabled = false;
         if (driveFileInput) driveFileInput.value = '';
+        if (drivePhotoInput) drivePhotoInput.value = '';
       }
     }
 
@@ -9923,6 +9933,13 @@ ${files[i].name}`);
     if (driveChooseFileBtn && driveFileInput) {
       driveChooseFileBtn.addEventListener('click', () => driveFileInput.click());
       driveFileInput.addEventListener('change', (e) => handleSelectedDriveFiles(e.target.files));
+    }
+    if (isIOSDevice && driveChoosePhotoBtn) {
+      driveChoosePhotoBtn.classList.remove('hidden');
+    }
+    if (driveChoosePhotoBtn && drivePhotoInput) {
+      driveChoosePhotoBtn.addEventListener('click', () => drivePhotoInput.click());
+      drivePhotoInput.addEventListener('change', (e) => handleSelectedDriveFiles(e.target.files));
     }
     if (openDriveFolderPickerBtn) {
       openDriveFolderPickerBtn.addEventListener('click', openDriveFolderPicker);
