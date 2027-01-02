@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v119</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v120</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -897,7 +897,7 @@
         </label>
         <label class="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
           <input type="radio" name="reminderRepeatMode" value="weekdays" class="accent-amber-500" />
-          <span>平日毎日（月〜金・18:00）</span>
+          <span>平日毎日（月〜金）</span>
         </label>
         <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer flex-wrap">
           <input type="radio" name="reminderRepeatMode" value="weekly" class="accent-amber-500" />
@@ -1975,7 +1975,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v119`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v120`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -6772,9 +6772,9 @@
       let nextAt;
       let nextReminder;
       if (isCalRule) {
-        // Anchor to source reminder's date at 18:00 so the spawned memo is always the next matching date at 18:00
+        // Preserve source reminder's configured hours/minutes when spawning the next calendar-recurring occurrence
         const baseDate = new Date(sourceNote.reminder.at);
-        baseDate.setHours(18, 0, 0, 0);
+        baseDate.setSeconds(0, 0);
         nextAt = computeNextReminderAt(baseDate.getTime(), rule, 0, true);
         nextReminder = {
           at: nextAt,
@@ -6946,7 +6946,10 @@
         .replace(/\r?\n/g, '\\n');
     }
 
-    function getReminderFormValues() {
+    let reminderTimeManuallyEdited = false;
+
+    function getReminderFormValues(options = {}) {
+      const { forceDefault18 = false } = options;
       const val = reminderDatetimeInput.value;
       if (!val) return null;
       let at = new Date(val).getTime();
@@ -6956,33 +6959,41 @@
       let repeatDays = 0;
       let repeatRule = null;
 
+      const selectedDate = new Date(at);
+      const getCalendarBaseTs = () => {
+        if (forceDefault18) return getTodayAt18Ts();
+        const base = new Date();
+        base.setHours(selectedDate.getHours(), selectedDate.getMinutes(), 0, 0);
+        return base.getTime();
+      };
+
       if (mode === 'repeat') {
         const rawDays = parseInt(reminderRepeatDaysInput.value, 10);
         repeatDays = Math.max(1, Math.min(365, Number.isFinite(rawDays) ? rawDays : 3));
       } else if (mode === 'weekdays') {
         repeatRule = { type: 'weekly', weekday: 1, weekdays: [1, 2, 3, 4, 5], weeks: 1 };
-        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+        at = computeNextReminderAt(getCalendarBaseTs(), repeatRule, 0, false);
       } else if (mode === 'weekly') {
         const weeks = Math.max(1, Math.min(52, parseInt(reminderWeeklyIntervalInput ? reminderWeeklyIntervalInput.value : '1', 10) || 1));
         const weekday = parseInt(reminderWeeklyDaySelect ? reminderWeeklyDaySelect.value : '1', 10);
         repeatRule = { type: 'weekly', weekday: Number.isFinite(weekday) ? weekday : 1, weeks };
-        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+        at = computeNextReminderAt(getCalendarBaseTs(), repeatRule, 0, false);
       } else if (mode === 'monthly_nth_weekday') {
         const nth = Math.max(1, Math.min(4, parseInt(reminderMonthlyNthSelect ? reminderMonthlyNthSelect.value : '1', 10) || 1));
         const weekday = Math.max(0, Math.min(6, parseInt(reminderMonthlyWeekdaySelect ? reminderMonthlyWeekdaySelect.value : '1', 10) || 0));
         repeatRule = { type: 'monthly_nth_weekday', nth, weekday };
-        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+        at = computeNextReminderAt(getCalendarBaseTs(), repeatRule, 0, false);
       } else if (mode === 'monthly_day') {
         const day = Math.max(1, Math.min(31, parseInt(reminderMonthlyDayInput ? reminderMonthlyDayInput.value : '1', 10) || 1));
         repeatRule = { type: 'monthly_day', day };
-        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+        at = computeNextReminderAt(getCalendarBaseTs(), repeatRule, 0, false);
       } else if (mode === 'yearly') {
         const years = Math.max(1, Math.min(50, parseInt(reminderYearlyIntervalInput ? reminderYearlyIntervalInput.value : '1', 10) || 1));
         const fallbackDate = new Date(at);
         const month = Math.max(1, Math.min(12, parseInt(reminderYearlyMonthInput ? reminderYearlyMonthInput.value : String(fallbackDate.getMonth() + 1), 10) || (fallbackDate.getMonth() + 1)));
         const day = Math.max(1, Math.min(31, parseInt(reminderYearlyDayInput ? reminderYearlyDayInput.value : String(fallbackDate.getDate()), 10) || fallbackDate.getDate()));
         repeatRule = { type: 'yearly', years, month, day };
-        at = computeNextReminderAt(getTodayAt18Ts(), repeatRule, 0, false);
+        at = computeNextReminderAt(getCalendarBaseTs(), repeatRule, 0, false);
       }
       return { at, repeatDays, repeatRule };
     }
@@ -7008,6 +7019,7 @@
     function openReminderModal() {
       const note = notes.find(n => n.id === activeNoteId);
       if (!note || note.trashed) return;
+      reminderTimeManuallyEdited = Boolean(note.reminder && note.reminder.at && isRecurringCalendarRule(note.reminder.repeatRule));
       const { title } = getTitleAndPreview(note.content || '');
       reminderNoteTitleLabel.textContent = `対象メモ：${title}`;
 
@@ -7380,19 +7392,31 @@
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
 
-    function syncReminderDatetimePreview() {
+    function syncReminderDatetimePreview(fromRadioChange = false) {
       const modeEl = document.querySelector('input[name="reminderRepeatMode"]:checked');
       const mode = modeEl ? modeEl.value : 'once';
-      if (mode === 'weekly' || mode === 'monthly_nth_weekday' || mode === 'monthly_day' || mode === 'yearly') {
-        const vals = getReminderFormValues();
+      if (mode === 'weekdays' || mode === 'weekly' || mode === 'monthly_nth_weekday' || mode === 'monthly_day' || mode === 'yearly') {
+        const shouldDefault18 = Boolean(fromRadioChange && !reminderTimeManuallyEdited);
+        const vals = getReminderFormValues({ forceDefault18: shouldDefault18 });
         if (vals && vals.at) {
           reminderDatetimeInput.value = toDatetimeLocalValue(vals.at);
+          if (typeof syncReminderMiniCalendarFromInput === 'function') {
+            syncReminderMiniCalendarFromInput();
+          }
         }
       }
     }
 
+    if (reminderDatetimeInput) {
+      const markReminderTimeEdited = () => {
+        reminderTimeManuallyEdited = true;
+      };
+      reminderDatetimeInput.addEventListener('input', markReminderTimeEdited);
+      reminderDatetimeInput.addEventListener('change', markReminderTimeEdited);
+    }
+
     document.querySelectorAll('input[name="reminderRepeatMode"]').forEach((el) => {
-      el.addEventListener('change', syncReminderDatetimePreview);
+      el.addEventListener('change', () => syncReminderDatetimePreview(true));
     });
     if (reminderWeeklyIntervalInput) {
       reminderWeeklyIntervalInput.addEventListener('input', () => {
