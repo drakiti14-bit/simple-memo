@@ -1,4 +1,4 @@
-const CACHE_NAME = 'simplememo-cache-v116';
+const CACHE_NAME = 'simplememo-cache-v118';
 const APP_SHELL = [
   './',
   './index.html',

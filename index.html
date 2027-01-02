@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v116</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v118</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -396,6 +396,13 @@
           </button>
           <button id="pinNoteBtn" type="button" title="ピン留め (Alt+P / ⌥+P)" class="p-2 rounded-lg text-slate-400 hover:text-brand-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"></path><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"></path></svg>
+          </button>
+          <button id="quickTonightReminderBtn" type="button" title="当日 23:50 にリマインダー設定（23:50以降は翌日23:50／長押し・右クリックで説明）" aria-label="当日 23:50 にリマインダー設定" style="-webkit-touch-callout: none; user-select: none;" class="select-none p-2 rounded-lg text-amber-300/80 hover:text-amber-200 hover:bg-amber-500/15 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15.8 11a4.8 4.8 0 0 0-9.6 0c0 5.4-2.2 7-2.2 7h14s-2.2-1.6-2.2-7"></path>
+              <path d="M12.5 21a1.7 1.7 0 0 1-3 0"></path>
+              <path d="M19.8 2.8a3.6 3.6 0 1 0 2.5 5.7 2.8 2.8 0 0 1-2.5-5.7z" fill="currentColor" stroke="none"></path>
+            </svg>
           </button>
           <button id="reminderNoteBtn" type="button" title="リマインダー設定" class="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -615,6 +622,41 @@
       <div class="px-5 py-3 border-t border-slate-800 flex items-center justify-between shrink-0">
         <span id="templateManageCount" class="text-[11px] text-slate-400">0件登録中</span>
         <button id="doneTemplateManageBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium transition">完了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick 23:50 Reminder Help Modal -->
+  <div id="quickTonightHelpModal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-bold">23:50</span>
+          <h3 class="text-sm font-semibold text-slate-100">23:50 クイックリマインダーの仕様</h3>
+        </div>
+        <button id="closeQuickTonightHelpModalBtn" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition" title="閉じる">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="px-5 py-4 space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-1.5">
+          <div class="text-[11px] font-semibold text-amber-300">1. 設定される日時のルール</div>
+          <ul class="list-disc pl-4 space-y-1 text-slate-200">
+            <li><strong>00:00〜23:49</strong> に押した場合：<strong>操作当日の 23:50</strong> に設定されます</li>
+            <li><strong>23:50〜23:59</strong> に押した場合：<strong>翌日の 23:50</strong> に自動で繰り越して設定されます</li>
+          </ul>
+        </div>
+        <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-1.5">
+          <div class="text-[11px] font-semibold text-sky-300">2. その他の動作</div>
+          <ul class="list-disc pl-4 space-y-1 text-slate-200">
+            <li>繰り返し設定は <strong>1回のみ</strong> で上書き保存されます</li>
+            <li>設定後は画面下のリマインダー表示やベルマークから日時変更・解除ができます</li>
+          </ul>
+        </div>
+        <p class="text-[11px] text-slate-400">※ボタンの長押し（PCでは右クリックも可）でいつでもこの説明を確認できます。</p>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 flex justify-end">
+        <button id="okQuickTonightHelpModalBtn" type="button" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-medium transition">閉じる</button>
       </div>
     </div>
   </div>
@@ -1928,7 +1970,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v116`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v118`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -2327,6 +2369,23 @@
         reminderNoteBtn.classList.toggle('text-amber-300', hasRem);
         reminderNoteBtn.classList.toggle('bg-amber-500/20', hasRem);
         reminderNoteBtn.classList.toggle('text-slate-300', hasAnyRem && !hasRem);
+      }
+      if (quickTonightReminderBtn) {
+        let isTonight2350 = false;
+        if (hasRem) {
+          const rd = new Date(Number(note.reminder.at));
+          const td = getQuickTonight2350Target().date;
+          isTonight2350 =
+            rd.getFullYear() === td.getFullYear() &&
+            rd.getMonth() === td.getMonth() &&
+            rd.getDate() === td.getDate() &&
+            rd.getHours() === 23 &&
+            rd.getMinutes() === 50;
+        }
+        quickTonightReminderBtn.classList.toggle('bg-amber-500/25', isTonight2350);
+        quickTonightReminderBtn.classList.toggle('text-amber-200', isTonight2350);
+        quickTonightReminderBtn.classList.toggle('ring-1', isTonight2350);
+        quickTonightReminderBtn.classList.toggle('ring-amber-400/50', isTonight2350);
       }
       const editorReminderBar = document.getElementById('editorReminderBar');
       const editorReminderBadge = document.getElementById('editorReminderBadge');
@@ -3081,7 +3140,8 @@
         shortcutHelpModal,
         paidLeaveHelpModal,
         templateQuickPickModal,
-        templateManageModal
+        templateManageModal,
+        quickTonightHelpModal
       ];
       return modals.some(m => m && !m.classList.contains('hidden'));
     }
@@ -3213,6 +3273,10 @@
       }
       if (templateQuickPickModal && !templateQuickPickModal.classList.contains('hidden')) {
         closeTemplateQuickPickModal();
+        return;
+      }
+      if (quickTonightHelpModal && !quickTonightHelpModal.classList.contains('hidden')) {
+        closeQuickTonightHelpModal();
         return;
       }
       const hadTag = activeFilter.startsWith('tag:');
@@ -6592,6 +6656,10 @@
     }
 
     // --- Reminder & iPhone Calendar (.ics) Engine ---
+    const quickTonightReminderBtn = document.getElementById('quickTonightReminderBtn');
+    const quickTonightHelpModal = document.getElementById('quickTonightHelpModal');
+    const closeQuickTonightHelpModalBtn = document.getElementById('closeQuickTonightHelpModalBtn');
+    const okQuickTonightHelpModalBtn = document.getElementById('okQuickTonightHelpModalBtn');
     const reminderNoteBtn = document.getElementById('reminderNoteBtn');
     const reminderModal = document.getElementById('reminderModal');
     const closeReminderModalBtn = document.getElementById('closeReminderModalBtn');
@@ -7760,6 +7828,137 @@
       } catch (err) {}
       updateNotifPermissionUI();
     });
+
+    function getQuickTonight2350Target() {
+      const now = new Date();
+      const target = new Date(now);
+      target.setHours(23, 50, 0, 0);
+      let isNextDay = false;
+      if (now.getTime() >= target.getTime()) {
+        target.setDate(target.getDate() + 1);
+        isNextDay = true;
+      }
+      return { date: target, at: target.getTime(), isNextDay };
+    }
+
+    function openQuickTonightHelpModal() {
+      if (quickTonightHelpModal) quickTonightHelpModal.classList.remove('hidden');
+    }
+
+    function closeQuickTonightHelpModal() {
+      if (quickTonightHelpModal) quickTonightHelpModal.classList.add('hidden');
+    }
+
+    if (closeQuickTonightHelpModalBtn) closeQuickTonightHelpModalBtn.addEventListener('click', closeQuickTonightHelpModal);
+    if (okQuickTonightHelpModalBtn) okQuickTonightHelpModalBtn.addEventListener('click', closeQuickTonightHelpModal);
+    if (quickTonightHelpModal) {
+      quickTonightHelpModal.addEventListener('click', (e) => {
+        if (e.target === quickTonightHelpModal) closeQuickTonightHelpModal();
+      });
+    }
+
+    if (quickTonightReminderBtn) {
+      let qtLongPressTimer = null;
+      let qtLongPressFired = false;
+      let qtStartX = 0;
+      let qtStartY = 0;
+
+      const clearQtTimer = () => {
+        if (qtLongPressTimer) {
+          clearTimeout(qtLongPressTimer);
+          qtLongPressTimer = null;
+        }
+      };
+
+      quickTonightReminderBtn.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        clearQtTimer();
+        openQuickTonightHelpModal();
+      });
+
+      quickTonightReminderBtn.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) return;
+        qtLongPressFired = false;
+        qtStartX = e.touches[0].clientX;
+        qtStartY = e.touches[0].clientY;
+        clearQtTimer();
+        qtLongPressTimer = setTimeout(() => {
+          qtLongPressFired = true;
+          openQuickTonightHelpModal();
+        }, 450);
+      }, { passive: true });
+
+      quickTonightReminderBtn.addEventListener('touchmove', (e) => {
+        if (!qtLongPressTimer || !e.touches || !e.touches.length) return;
+        if (Math.abs(e.touches[0].clientX - qtStartX) > 10 || Math.abs(e.touches[0].clientY - qtStartY) > 10) {
+          clearQtTimer();
+        }
+      }, { passive: true });
+
+      quickTonightReminderBtn.addEventListener('touchend', clearQtTimer, { passive: true });
+      quickTonightReminderBtn.addEventListener('touchcancel', clearQtTimer, { passive: true });
+
+      quickTonightReminderBtn.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        qtLongPressFired = false;
+        clearQtTimer();
+        qtLongPressTimer = setTimeout(() => {
+          qtLongPressFired = true;
+          openQuickTonightHelpModal();
+        }, 450);
+      });
+      quickTonightReminderBtn.addEventListener('mouseup', clearQtTimer);
+      quickTonightReminderBtn.addEventListener('mouseleave', clearQtTimer);
+
+      quickTonightReminderBtn.addEventListener('click', async (e) => {
+        if (qtLongPressFired) {
+          qtLongPressFired = false;
+          e.preventDefault();
+          return;
+        }
+        const note = notes.find(n => n.id === activeNoteId);
+        if (!note || note.trashed) return;
+        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+          try { await Notification.requestPermission(); } catch (err) {}
+        }
+        const { at, isNextDay } = getQuickTonight2350Target();
+        note.reminder = { at, repeatDays: 0, repeatRule: null, notifiedAt: null };
+        note.updatedAt = Date.now();
+        await persistNote(note);
+        lastFilterSig = '';
+        lastListSig = '';
+        renderFilters();
+        renderNoteList();
+        renderEditor(true);
+        const savedNoteId = note.id;
+        showToast(
+          isNextDay
+            ? '翌日 23:50 にリマインダーを設定しました（タップで開く）'
+            : '当日 23:50 にリマインダーを設定しました（タップで開く）',
+          {
+            duration: 4500,
+            onClick: () => {
+              const target = notes.find(n => n && n.id === savedNoteId);
+              if (!target) return;
+              if (typeof isSelectMode !== 'undefined' && isSelectMode && typeof setSelectMode === 'function') {
+                setSelectMode(false);
+              }
+              const isVisible = getFilteredNotes().some(n => n.id === target.id);
+              if (!isVisible && !target.trashed) {
+                reminderFilter = isGtdReminderMode(reminderFilter) ? 'has_reminder' : 'none';
+                if (typeof syncReminderFilterUI === 'function') syncReminderFilterUI();
+                lastFilterSig = '';
+                lastListSig = '';
+                renderFilters();
+                renderNoteList();
+              }
+              selectNote(target.id, true);
+            }
+          }
+        );
+      });
+    }
 
     saveReminderBtn.addEventListener('click', async () => {
       const note = notes.find(n => n.id === activeNoteId);
