@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v123</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v124</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -254,6 +254,11 @@
             <span>新規</span>
           </button>
         </div>
+      </div>
+
+      <!-- Current Date Bar -->
+      <div id="currentDateBar" class="px-3.5 py-1 border-b border-slate-800/80 bg-slate-900/95 flex items-center justify-between text-[11px] font-medium text-slate-300 shrink-0 select-none">
+        <span id="currentDateText" class="tracking-wide tabular-nums"></span>
       </div>
 
       <!-- Search Input & Filters -->
@@ -1975,7 +1980,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v123`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v124`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -8156,9 +8161,38 @@
       reminderAlertBar.classList.add('hidden');
     });
 
+    // Current Date Bar updater (v124: 30s interval + immediate on focus/visibilitychange)
+    const currentDateTextEl = document.getElementById('currentDateText');
+    const DATE_BAR_WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
+    let lastDisplayedDateKey = '';
+    function updateCurrentDateBar(triggerListRefresh = false) {
+      if (!currentDateTextEl) return;
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = now.getMonth() + 1;
+      const d = now.getDate();
+      const dow = now.getDay();
+      const dateKey = `${y}-${m}-${d}`;
+      if (dateKey === lastDisplayedDateKey) return;
+      const prevKey = lastDisplayedDateKey;
+      lastDisplayedDateKey = dateKey;
+      const wdColorClass = dow === 0 ? 'text-rose-300' : dow === 6 ? 'text-sky-300' : 'text-slate-400';
+      currentDateTextEl.innerHTML = `${y}年${m}月${d}日 <span class="${wdColorClass}">（${DATE_BAR_WEEKDAYS[dow]}）</span>`;
+      if (triggerListRefresh && prevKey) {
+        renderNoteList();
+      }
+    }
+    updateCurrentDateBar(false);
+    setInterval(() => updateCurrentDateBar(true), 30000);
+    window.addEventListener('focus', () => updateCurrentDateBar(true));
+    window.addEventListener('pageshow', () => updateCurrentDateBar(true));
+
     setInterval(checkDueReminders, 20000);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') checkDueReminders();
+      if (document.visibilityState === 'visible') {
+        updateCurrentDateBar(true);
+        checkDueReminders();
+      }
     });
 
     // =========================================================================
