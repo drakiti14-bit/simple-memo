@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v130</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v131</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -245,9 +245,6 @@
           </button>
           <button id="dataMenuBtn" type="button" title="バックアップ・復元" class="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          </button>
-          <button id="logoutBtn" type="button" title="ログアウト" class="hidden p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition">
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
           </button>
           <button id="newNoteBtn" type="button" title="新しいメモを作成" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-500 hover:bg-violet-600 text-white text-xs font-medium shadow-sm transition">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
@@ -2027,7 +2024,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v130`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v131`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -8833,7 +8830,7 @@ ${files[i].name}`);
         }
       });
 
-      logoutBtn.addEventListener('click', async () => {
+      if (logoutBtn) logoutBtn.addEventListener('click', async () => {
         if (unsubscribeNotes) unsubscribeNotes();
         await signOut(auth);
       });
@@ -8867,14 +8864,14 @@ ${files[i].name}`);
         currentUser = user;
         if (user) {
           authScreen.classList.add('hidden');
-          logoutBtn.classList.remove('hidden');
+          if (logoutBtn) logoutBtn.classList.remove('hidden');
           updateConnectionStatus();
           startCloudSync(user);
         } else {
           if (unsubscribeNotes) unsubscribeNotes();
           notes = [];
           activeNoteId = null;
-          logoutBtn.classList.add('hidden');
+          if (logoutBtn) logoutBtn.classList.add('hidden');
           authScreen.classList.remove('hidden');
           updateConnectionStatus();
         }
