@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v122</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v123</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1975,11 +1975,12 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v122`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v123`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
       const tomorrowStartMs = new Date(nowForDivider.getFullYear(), nowForDivider.getMonth(), nowForDivider.getDate() + 1, 0, 0, 0, 0).getTime();
+      const dayAfterTomorrowStartMs = new Date(nowForDivider.getFullYear(), nowForDivider.getMonth(), nowForDivider.getDate() + 2, 0, 0, 0, 0).getTime();
 
       const listSig = JSON.stringify({
         todayDateKey,
@@ -2023,8 +2024,12 @@
           const prevNote = list[idx - 1];
           const prevRemAt = (prevNote && prevNote.reminder && prevNote.reminder.at) ? Number(prevNote.reminder.at) : null;
           const currRemAt = (n && n.reminder && n.reminder.at) ? Number(n.reminder.at) : null;
-          if (prevRemAt !== null && currRemAt !== null && prevRemAt < tomorrowStartMs && currRemAt >= tomorrowStartMs) {
-            gtdTodayDividerHtml = `<div data-gtd-today-divider="1" aria-hidden="true" class="w-full h-[2px] bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.55)] !border-t-0 pointer-events-none"></div>`;
+          if (prevRemAt !== null && currRemAt !== null) {
+            if (prevRemAt < tomorrowStartMs && currRemAt >= tomorrowStartMs) {
+              gtdTodayDividerHtml = `<div data-gtd-today-divider="1" aria-hidden="true" class="w-full h-[2px] bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.55)] !border-t-0 pointer-events-none"></div>`;
+            } else if (prevRemAt >= tomorrowStartMs && prevRemAt < dayAfterTomorrowStartMs && currRemAt >= dayAfterTomorrowStartMs) {
+              gtdTodayDividerHtml = `<div data-gtd-tomorrow-divider="1" aria-hidden="true" class="w-full h-[2px] bg-violet-400/80 shadow-[0_0_5px_rgba(167,139,250,0.4)] !border-t-0 pointer-events-none"></div>`;
+            }
           }
         }
         const { title, preview } = getTitleAndPreview(n.content || '');
