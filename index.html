@@ -291,7 +291,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v136</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v137</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -2093,7 +2093,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v136`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v137`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -7264,10 +7264,12 @@
           const createdAt = (Number.isFinite(Number(p.createdAt)) && Number(p.createdAt) > 0) ? Number(p.createdAt) : now;
           const updatedAt = (Number.isFinite(Number(p.updatedAt)) && Number(p.updatedAt) > 0) ? Number(p.updatedAt) : createdAt;
 
-          // Exactly 2 tags: "OneNote import" + Section name (e.g. 運用形態)
+          // Exactly 2 tags: "OneNote import" + NotebookName+SectionName (e.g. Travel名古屋)
           const tagSet = new Set(['OneNote import']);
+          const nbName = p.notebook ? String(p.notebook).trim() : '';
           const secName = p.section ? String(p.section).trim() : '';
-          if (secName) tagSet.add(secName);
+          const combinedHierarchyTag = `${nbName}${secName}`.trim();
+          if (combinedHierarchyTag) tagSet.add(combinedHierarchyTag);
 
           const rawIdKey = p.id ? String(p.id) : `${secName}:${title}:${createdAt}:${i}`;
           const baseKey = `onenote-${simpleKeepHash(rawIdKey)}`;
