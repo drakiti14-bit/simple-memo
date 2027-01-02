@@ -1,7 +1,7 @@
 {
   "name": "SimpleMemo",
   "short_name": "SimpleMemo",
-  "description": "Simplenote風の自分専用リアルタイム同期メモアプリ",
+  "description": "自分専用のGTD/メモアプリ（リアルタイム同期対応）",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#020617",
