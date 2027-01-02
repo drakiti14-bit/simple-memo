@@ -237,7 +237,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v120</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v121</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1780,7 +1780,7 @@
       const dayStart = (offsetDays) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, 0, 0, 0, 0).getTime();
       const dayEnd = (offsetDays) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, 23, 59, 59, 999).getTime();
       const dow = now.getDay(); // 0=Sun .. 6=Sat
-      const nextSatOffset = dow === 0 ? 6 : (dow === 6 ? 0 : 6 - dow);
+      const nextSatOffset = dow === 6 ? 7 : (6 - dow);
 
       let start = 0;
       let end = 0;
@@ -1975,7 +1975,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v120`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v121`;
 
       const listSig = JSON.stringify({
         activeFilter,
