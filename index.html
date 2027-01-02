@@ -292,7 +292,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v144</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v145</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -1785,7 +1785,34 @@
       } catch (e) {}
     }
 
+    function isNoteEffectivelyEmpty(note) {
+      if (!note) return true;
+      const hasText = String(note.content || '').trim().length > 0;
+      const hasAttachments = Array.isArray(note.attachments) && note.attachments.length > 0;
+      return !hasText && !hasAttachments;
+    }
+
+    function discardEmptyDraftNotes(keepNoteId = null) {
+      let removed = false;
+      for (let i = notes.length - 1; i >= 0; i--) {
+        const n = notes[i];
+        if (n && n._isDraftNew && n.id !== keepNoteId && isNoteEffectivelyEmpty(n)) {
+          notes.splice(i, 1);
+          if (activeNoteId === n.id) activeNoteId = null;
+          removed = true;
+        }
+      }
+      return removed;
+    }
+
     async function persistNote(note) {
+      if (!note) return;
+      if (note._isDraftNew) {
+        if (isNoteEffectivelyEmpty(note)) {
+          return;
+        }
+        delete note._isDraftNew;
+      }
       if (isFirebaseConfigured && db && currentUser) {
         try {
           await setDoc(doc(db, 'users', currentUser.uid, 'notes', note.id), {
@@ -2090,6 +2117,7 @@
       const rankMap = terms.length > 0 ? new Map() : null;
       return notes
         .filter(n => {
+          if (n._isDraftNew && isNoteEffectivelyEmpty(n)) return false;
           if (activeFilter === 'trash') {
             if (!n.trashed) return false;
           } else {
@@ -2265,7 +2293,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v144`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v145`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -2878,6 +2906,12 @@
     }
 
     function showMobileEditor(show) {
+      if (!show) {
+        if (discardEmptyDraftNotes(null)) {
+          lastListSig = '';
+          renderNoteList();
+        }
+      }
       if (window.innerWidth < 768) {
         sidebarPanel.classList.toggle('hidden', show);
         editorPanel.classList.toggle('hidden', !show);
@@ -2895,16 +2929,31 @@
     }
 
     function selectNote(id, openMobile = true) {
+      const discarded = discardEmptyDraftNotes(id);
       activeNoteId = id;
       lastCheckedNoteId = id;
-      saveStatus.textContent = '保存済み';
-      updateNoteListSelection();
+      const targetNote = notes.find(n => n.id === id);
+      saveStatus.textContent = (targetNote && targetNote._isDraftNew && isNoteEffectivelyEmpty(targetNote))
+        ? '入力待ち（未保存）'
+        : '保存済み';
+      if (discarded) {
+        lastListSig = '';
+        renderNoteList();
+      } else {
+        updateNoteListSelection();
+      }
       renderEditor();
       if (openMobile) showMobileEditor(true);
     }
 
     async function createNewNote() {
       if (activeFilter === 'trash') activeFilter = 'all';
+      const existingEmptyDraft = notes.find(n => n._isDraftNew && isNoteEffectivelyEmpty(n));
+      if (existingEmptyDraft) {
+        selectNote(existingEmptyDraft.id, true);
+        noteTextarea.focus();
+        return;
+      }
       const now = Date.now();
       const initialTags = activeFilter.startsWith('tag:') ? [activeFilter.slice(4)] : [];
       const newNote = {
@@ -2914,13 +2963,13 @@
         pinned: false,
         trashed: false,
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
+        _isDraftNew: true
       };
       notes.unshift(newNote);
       renderFilters();
       selectNote(newNote.id, true);
       noteTextarea.focus();
-      await persistNote(newNote);
     }
 
     async function createNoteFromTemplate(templateTitle) {
@@ -4510,6 +4559,7 @@
     }
 
     function applyFilterSelection(nextFilter) {
+      discardEmptyDraftNotes(null);
       isMultiTagSelecting = false;
       multiTagDraft.clear();
       if (nextFilter !== 'multi_tag') {
@@ -5761,13 +5811,26 @@
       if (!note || note.trashed) return;
       note.content = noteTextarea.value;
       note.updatedAt = Date.now();
-      dirtyNoteId = note.id;
-      saveStatus.textContent = '同期中...';
       autoResizeMobileTextarea();
       updateInfoStrip(note);
       updateLinkBar(note.content);
 
       clearTimeout(saveTimer);
+      if (note._isDraftNew && isNoteEffectivelyEmpty(note)) {
+        dirtyNoteId = null;
+        saveStatus.textContent = '入力待ち（未保存）';
+        return;
+      }
+      const promotedFromDraft = Boolean(note._isDraftNew);
+      if (promotedFromDraft) {
+        delete note._isDraftNew;
+      }
+      dirtyNoteId = note.id;
+      saveStatus.textContent = '同期中...';
+      if (promotedFromDraft) {
+        lastListSig = '';
+        renderNoteList();
+      }
       saveTimer = setTimeout(async () => {
         await persistNote(note);
         dirtyNoteId = null;
@@ -7962,6 +8025,12 @@
           }
         }
 
+        if (activeNoteId) {
+          const localDraft = notes.find(n => n.id === activeNoteId && n._isDraftNew);
+          if (localDraft && !remoteNotes.some(n => n.id === localDraft.id)) {
+            remoteNotes.unshift(localDraft);
+          }
+        }
         notes = remoteNotes;
         renderFilters();
         const visible = getFilteredNotes();
