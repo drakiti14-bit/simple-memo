@@ -246,7 +246,7 @@
             </svg>
           </div>
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v113</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v114</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -702,6 +702,10 @@
           <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
             <span class="text-slate-200">新規メモ作成</span>
             <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-brand-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">N</kbd></span>
+          </div>
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
+            <span class="text-slate-200">定型メモ作成（++ボタン）</span>
+            <span class="shrink-0 font-mono text-[11px]"><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-sky-300">Alt / ⌥</kbd> + <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-slate-100">W</kbd></span>
           </div>
           <div class="flex items-center justify-between gap-3 px-3.5 py-2.5">
             <span class="text-slate-200">メモ複製（本文のみ・末尾にcopy）</span>
@@ -1933,7 +1937,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v113`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v114`;
 
       const listSig = JSON.stringify({
         activeFilter,
@@ -3114,6 +3118,11 @@
         if (isKey('KeyN', 'n')) {
           e.preventDefault();
           createNewNote();
+          return;
+        }
+        if (isKey('KeyW', 'w')) {
+          e.preventDefault();
+          openTemplateQuickPickModal();
           return;
         }
         if (isKey('KeyC', 'c')) {
