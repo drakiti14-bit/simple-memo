@@ -203,6 +203,60 @@
     .tag-drag-handle:active {
       cursor: grabbing;
     }
+    #printNoteContainer {
+      display: none;
+    }
+    @media print {
+      @page {
+        margin: 14mm 15mm;
+      }
+      html, body {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      body > *:not(#printNoteContainer) {
+        display: none !important;
+      }
+      #printNoteContainer {
+        display: block !important;
+        width: 100%;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: 'Inter', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', sans-serif;
+      }
+      .print-note-meta {
+        font-size: 9.5pt;
+        color: #475569;
+        padding-bottom: 6pt;
+        margin-bottom: 12pt;
+        border-bottom: 1px solid #cbd5e1;
+      }
+      .print-note-title {
+        font-size: 15pt;
+        font-weight: 700;
+        line-height: 1.4;
+        color: #0f172a;
+        margin: 0 0 10pt 0;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+      .print-note-body {
+        white-space: pre-wrap;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+        font-size: 10.5pt;
+        line-height: 1.7;
+        color: #1e293b;
+        margin: 0;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 font-sans antialiased selection:bg-brand-700">
@@ -237,7 +291,7 @@
         <div class="flex items-center gap-2 min-w-0">
           <img src="./apple-touch-icon.png?v=116" alt="SimpleMemo" class="w-7 h-7 rounded-lg shrink-0 shadow-sm object-cover" />
           <span class="font-semibold text-sm tracking-tight truncate">SimpleMemo</span>
-          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v133</span>
+          <span id="topVersionBadge" class="md:hidden text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 shrink-0">v134</span>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button id="selectModeBtn" type="button" title="複数選択モード" class="px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition">
@@ -418,6 +472,9 @@
           </button>
           <button id="copyNoteBtn" type="button" title="本文をコピー" class="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+          </button>
+          <button id="printNoteBtn" type="button" title="メモを印刷" aria-label="メモを印刷" class="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
           </button>
           <button id="deleteNoteBtn" type="button" title="ゴミ箱へ移動" class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/50 transition">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
@@ -1390,6 +1447,8 @@
     const saveStatus = document.getElementById('saveStatus');
     const pinNoteBtn = document.getElementById('pinNoteBtn');
     const copyNoteBtn = document.getElementById('copyNoteBtn');
+    const printNoteBtn = document.getElementById('printNoteBtn');
+    const printNoteContainer = document.getElementById('printNoteContainer');
     const infoBtn = document.getElementById('infoBtn');
     const infoStrip = document.getElementById('infoStrip');
     const infoChars = document.getElementById('infoChars');
@@ -2029,7 +2088,7 @@
     function renderNoteList() {
       if (typeof rebuildPaidLeaveDatesFromNotes === 'function') rebuildPaidLeaveDatesFromNotes();
       const list = getFilteredNotes();
-      noteCountLabel.textContent = `${list.length}件のメモ · v133`;
+      noteCountLabel.textContent = `${list.length}件のメモ · v134`;
 
       const nowForDivider = new Date();
       const todayDateKey = `${nowForDivider.getFullYear()}-${nowForDivider.getMonth() + 1}-${nowForDivider.getDate()}`;
@@ -5292,6 +5351,86 @@
         showToast('コピーに失敗しました');
       }
       document.body.removeChild(ta);
+    }
+
+    let originalDocumentTitleForPrint = null;
+
+    function preparePrintNoteContent() {
+      if (!printNoteContainer) return false;
+      const note = notes.find(n => n.id === activeNoteId);
+      if (!note) {
+        printNoteContainer.innerHTML = '';
+        return false;
+      }
+      const rawText = (noteTextarea && !editorBodyWrap.classList.contains('hidden'))
+        ? noteTextarea.value
+        : (note.content || '');
+      const normalized = rawText.replace(/\r\n?/g, '\n');
+      const allLines = normalized.split('\n');
+      const firstNonEmptyIdx = allLines.findIndex(l => l.trim().length > 0);
+      let titleText = '無題のメモ';
+      let bodyText = '';
+      if (firstNonEmptyIdx !== -1) {
+        titleText = allLines[firstNonEmptyIdx].trim();
+        const restLines = allLines.slice(firstNonEmptyIdx + 1);
+        if (restLines.length > 0 && restLines[0].trim() === '') {
+          restLines.shift();
+        }
+        bodyText = restLines.join('\n');
+      }
+
+      printNoteContainer.innerHTML = '';
+      const metaEl = document.createElement('div');
+      metaEl.className = 'print-note-meta';
+      metaEl.textContent = `更新日時: ${formatTime(note.updatedAt)}`;
+      printNoteContainer.appendChild(metaEl);
+
+      const titleEl = document.createElement('h1');
+      titleEl.className = 'print-note-title';
+      titleEl.textContent = titleText;
+      printNoteContainer.appendChild(titleEl);
+
+      if (bodyText.length > 0) {
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'print-note-body';
+        bodyEl.textContent = bodyText;
+        printNoteContainer.appendChild(bodyEl);
+      }
+
+      if (originalDocumentTitleForPrint === null) {
+        originalDocumentTitleForPrint = document.title;
+      }
+      const safeDocTitle = titleText.replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80);
+      if (safeDocTitle) {
+        document.title = safeDocTitle;
+      }
+      return true;
+    }
+
+    function restoreDocumentTitleAfterPrint() {
+      if (originalDocumentTitleForPrint !== null) {
+        document.title = originalDocumentTitleForPrint;
+        originalDocumentTitleForPrint = null;
+      }
+    }
+
+    window.addEventListener('beforeprint', () => {
+      preparePrintNoteContent();
+    });
+
+    window.addEventListener('afterprint', () => {
+      restoreDocumentTitleAfterPrint();
+    });
+
+    if (printNoteBtn) {
+      printNoteBtn.addEventListener('click', () => {
+        if (!preparePrintNoteContent()) {
+          showToast('印刷するメモを開いてください');
+          return;
+        }
+        window.print();
+        setTimeout(restoreDocumentTitleAfterPrint, 1500);
+      });
     }
 
     if (infoBtn) {
@@ -9146,5 +9285,6 @@ ${files[i].name}`);
       maybePromptWindowsBackup();
     }
   </script>
+  <div id="printNoteContainer" aria-hidden="true"></div>
 </body>
 </html>
